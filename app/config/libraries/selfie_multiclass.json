@@ -1,0 +1,15 @@
+{
+  "uniqueId": "model:selfie_multiclass_256x256",
+  "artifactVersion": "256x256 float32",
+  "name": "MediaPipe Selfie Multiclass Segmentation (โมเดลแยกผม ผิว ผ้า)",
+  "description": "Image segmentation model by Google (authors: Adel Ahmadyan). Bundled unmodified as selfie_multiclass_256x256.tflite.",
+  "website": "https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter",
+  "developers": [
+    {
+      "name": "Google"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

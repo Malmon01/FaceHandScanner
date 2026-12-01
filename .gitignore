@@ -1,0 +1,22 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Local-only folders and files
+/rollback
+/.kotlin
+/.idea
+# Debug-only comparison model (trained on non-commercial data); kept out of the repository
+app/src/debug/assets/faceocc_shadow/*.onnx

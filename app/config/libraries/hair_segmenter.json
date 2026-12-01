@@ -1,0 +1,15 @@
+{
+  "uniqueId": "model:hair_segmenter",
+  "artifactVersion": "float32",
+  "name": "MediaPipe Hair Segmenter (โมเดลแยกผม)",
+  "description": "Hair segmentation model by Google (2019). Bundled unmodified as hair_segmenter.tflite. Model card: https://storage.googleapis.com/mediapipe-assets/Model%20Card%20-%20Hair%20Segmentation.pdf",
+  "website": "https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter",
+  "developers": [
+    {
+      "name": "Google"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "uniqueId": "com.microsoft.onnxruntime:onnxruntime-android",
+  "name": "ONNX Runtime",
+  "developers": [
+    {
+      "name": null
+    }
+  ],
+  "licenses": [
+    "onnxruntime-mit"
+  ]
+}

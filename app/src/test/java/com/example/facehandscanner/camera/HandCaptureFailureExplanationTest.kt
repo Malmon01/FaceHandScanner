@@ -1,0 +1,33 @@
+package com.example.facehandscanner.camera
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class HandCaptureFailureExplanationTest {
+    @Test fun angleFailureNamesRejectedImageAndOwnMeasuredValue() {
+        val v=HandCaptureVerification(HandFrameResult(1,palmTiltDegrees=listOf(31.5f)),HandCaptureStatus.PALM_TILTED)
+        val text=HandCaptureFailureExplanation.describe(v,"JPEG ภาพมือ")
+        assertTrue(text.startsWith("JPEG ภาพมือ:")); assertTrue(text.contains("31.5")); assertTrue(text.contains("30"))
+    }
+    @Test fun uncertainEdgesAreExplainedAsMeasurementsNotConfirmedBlur() {
+        val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.QUALITY_UNCERTAIN,
+            qualityDetail="วิธี=edge_recovery_v1 | นิ้วผ่าน=2, นิ้วรายละเอียดต่ำ=0 | วัดได้=4/4")
+        val text=HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง")
+        assertTrue(text.contains("2 จาก 4")); assertFalse(text.contains("ภาพเบลอ"))
+        val help = HandCaptureHelp.forReason(text)
+        assertTrue(help.contains("พื้นหลัง"))
+        assertTrue(help.contains("ค้างนิ่ง"))
+    }
+    @Test fun palmDetailFailureIsNotConfusedWithAngleFailure() {
+        val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.IMAGE_UNCLEAR,
+            qualityDetail="รายละเอียดฝ่ามือไม่พอ variance=1.0")
+        assertTrue(HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง").contains("รายละเอียดลายฝ่ามือ"))
+    }
+    @Test fun addingEvidenceDoesNotModifyDecisionAndCopyKeepsEvidence() {
+        val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.QUALITY_UNCERTAIN,
+            checkStage="image_quality",qualityDetail="evidence")
+        val request=v.copy(requestId=42)
+        assertEquals(v.status,request.status); assertEquals("image_quality",request.checkStage)
+        assertEquals("evidence",request.qualityDetail)
+    }
+}

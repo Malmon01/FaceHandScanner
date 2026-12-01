@@ -1,0 +1,15 @@
+{
+  "uniqueId": "model:face_attrib_net",
+  "artifactVersion": "float16 conversion",
+  "name": "FaceAttribNet (โมเดลตรวจตา แว่น หน้ากาก)",
+  "description": "ONNX export by Yakhyokhuja Valikhujaev of Qualcomm FaceAttribNet. Bundled as face_attrib_net.onnx, converted to float16 on 2026-11-09.",
+  "website": "https://github.com/yakhyo/face-attribute",
+  "developers": [
+    {
+      "name": "Qualcomm Technologies, Inc.; Yakhyokhuja Valikhujaev"
+    }
+  ],
+  "licenses": [
+    "face-attrib-net-bsd-3"
+  ]
+}

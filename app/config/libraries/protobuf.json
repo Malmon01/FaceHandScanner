@@ -1,0 +1,12 @@
+{
+  "uniqueId": "com.google.protobuf:protobuf-javalite",
+  "name": "Protocol Buffers [Lite]",
+  "developers": [
+    {
+      "name": null
+    }
+  ],
+  "licenses": [
+    "protobuf-bsd-3"
+  ]
+}
