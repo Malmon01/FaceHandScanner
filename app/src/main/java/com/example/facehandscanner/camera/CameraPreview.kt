@@ -59,6 +59,8 @@ fun CameraPreview(
     var restartCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     var guideFeedback by remember(lensFacing) { mutableStateOf(FaceGuideFeedback()) }
     var photoProcessing by remember(lensFacing) { mutableStateOf(false) }
+    var countStep by remember(lensFacing) { mutableStateOf(0) }
+    var processingScreenDue by remember(lensFacing) { mutableStateOf(false) }
     var photoSaving by remember(lensFacing) { mutableStateOf(false) }
     var photoStage by remember(lensFacing) { mutableStateOf(FacePhotoStage.READ) }
     var cameraFailed by remember(lensFacing) { mutableStateOf(false) }
@@ -72,7 +74,7 @@ fun CameraPreview(
     val surfaceView: android.view.View = textureView
     Box(modifier.clipToBounds()) {
         AndroidView(factory = { surfaceView }, modifier = Modifier.fillMaxSize().onSizeChanged { previewSize = it })
-        if (photoProcessing || showSaved || rejectedPhoto != null) {
+        if ((photoProcessing && processingScreenDue) || showSaved || rejectedPhoto != null) {
             // Hide the moving camera, without taking or retaining another image.
             FacePhotoProcessing(saving = photoSaving, stage = photoStage)
         } else if (!memNoOverlay) FaceGuideOverlay(Modifier.fillMaxSize(), guideFeedback, guidance) // pose is still gated, just not shown
@@ -142,7 +144,17 @@ fun CameraPreview(
             debugMemoryLog(context,"m1_screen_after_onnx_and_segmenter")
         }
         var captureActive: FaceSavePermit? = null
-        val flow = FaceCaptureFlow()
+        val holdOverrideMs = if (com.example.facehandscanner.BuildConfig.DEBUG) {
+            runCatching { java.io.File(context.filesDir, "face_hold_ms.txt").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() }
+                .getOrNull()?.takeIf { it in 500..3000 }?.toLong()
+        } else null
+        holdOverrideMs?.let { Log.i("FaceCount", "event=hold_override ms=$it") }
+        val holdMs = holdOverrideMs ?: FaceAutoCaptureGate.HOLD_DURATION_MS
+        val flow = FaceCaptureFlow(requiredHoldMs = holdMs)
+        var shutterAtMs = 0L
+        var resultLogged = false
+        var countThree: Runnable? = null
+        var processingDue: Runnable? = null
         lateinit var analyzer: FaceAnalyzer
         var shutterFrame: FaceShutterFrame? = null
         var frameCorrection = "รอผลใบหน้าใหม่ กรุณาค้างนิ่ง"
@@ -245,7 +257,19 @@ fun CameraPreview(
             latestBusy.value(flow.busy)
             photoProcessing = flow.stage in listOf(FaceFlowStage.VERIFY, FaceFlowStage.SAVE)
             photoSaving = flow.stage == FaceFlowStage.SAVE
-            guideFeedback = FaceGuideState.from(flow, currentFrameReady(SystemClock.elapsedRealtime()))
+            guideFeedback = FaceGuideState.from(flow, currentFrameReady(SystemClock.elapsedRealtime()), countStep)
+        }
+        fun clearCount() {
+            countThree?.let(handler::removeCallbacks); countThree = null
+            processingDue?.let(handler::removeCallbacks); processingDue = null
+            countStep = 0
+            processingScreenDue = false
+        }
+        fun logResult(outcome: String) {
+            if (resultLogged) return
+            resultLogged = true
+            Log.i("FaceCount", "event=result outcome=$outcome sinceShutterMs=${SystemClock.elapsedRealtime()-shutterAtMs} countStep=$countStep processingScreen=$processingScreenDue")
+            clearCount()
         }
         fun event(name: String) {
             // Never log images, coordinates, tracking IDs, facial measurements or model scores.
@@ -259,6 +283,7 @@ fun CameraPreview(
             camera2?.cancelFocus()
         }
         fun reset(paused: Boolean = false, rearm: Boolean = false, keepAnalysis: Boolean = false) {
+            clearCount()
             if(FaceHandGuard.LIVE_ENABLED && !keepAnalysis) invalidateAnalysis?.invoke()
             placementTrace.reset()
             shutterFrame = null; frameCorrection = "รอผลใบหน้าใหม่ กรุณาค้างนิ่ง"
@@ -277,7 +302,7 @@ fun CameraPreview(
         restartCapture = { reset(rearm = true); cooldownUntil = 0L; message(FacePlacementGuidance.WAITING, true); reportPlacement("initial_wait") }
         reset()
         Log.i("FaceCaptureFlow", "limits: ageMs=${FaceCaptureRules.MAX_RESULT_AGE_MS} focusTimeoutMs=${FaceCaptureFlow.FOCUS_TIMEOUT_MS} " +
-            "holdMs=${FaceAutoCaptureGate.HOLD_DURATION_MS} minFrames=3 holdCenterDelta=0.035 holdSizeDelta=0.08 sharpMin=${FaceImageQuality.MIN_LAPLACIAN_VARIANCE} " +
+            "holdMs=$holdMs minFrames=3 holdCenterDelta=0.035 holdSizeDelta=0.08 sharpMin=${FaceImageQuality.MIN_LAPLACIAN_VARIANCE} " +
             "poseProfile=${FacePoseRules.PROFILE} yawMax=${FacePoseRules.MAX_YAW} pitchMax=${FacePoseRules.MAX_PITCH} rollMax=${FacePoseRules.MAX_ROLL} eyeOpenMin=0.5 widthRatio=0.60..0.86 heightRatio=0.56..0.92 " +
             "centerMax=0.08,0.07 lightMean=65..210 lightMedianMin=60 darkRatioMax=0.45 brightRatioMax=0.15 " +
             "accessoryClearMax=${FaceAccessoryRules.CLEAR_MAX} accessoryPresentMin=${FaceAccessoryRules.PRESENT_MIN}")
@@ -300,9 +325,27 @@ fun CameraPreview(
             }
             val permit = FaceSavePermit()
             captureActive = permit
+            shutterAtMs = SystemClock.elapsedRealtime()
+            resultLogged = false
+            countStep = 2
+            processingScreenDue = false
             setLiveEnabled?.invoke(false)
-            syncUi(); event("shutter"); if (com.example.facehandscanner.BuildConfig.DEBUG) DebugCaptureRecorder.markStart("face", if (lensFacing == LensFacing.FRONT) "front" else "back"); message("กำลังถ่ายใบหน้า กรุณาค้างนิ่ง", true)
+            countThree = Runnable {
+                if (flow.accepts(token) && flow.stage in listOf(FaceFlowStage.CAPTURE, FaceFlowStage.VERIFY, FaceFlowStage.SAVE)) {
+                    countStep = 3
+                    syncUi()
+                    message(FaceAttentionCue.countMessage(3), true)
+                }
+            }.also { handler.postDelayed(it, 1000L) }
+            processingDue = Runnable {
+                if (flow.accepts(token) && flow.stage in listOf(FaceFlowStage.CAPTURE, FaceFlowStage.VERIFY, FaceFlowStage.SAVE)) {
+                    processingScreenDue = true
+                    Log.i("FaceCount", "event=processing_screen sinceShutterMs=${SystemClock.elapsedRealtime()-shutterAtMs}")
+                }
+            }.also { handler.postDelayed(it, 2000L) }
+            syncUi(); event("shutter"); Log.i("FaceCount", "event=shutter holdMs=$holdMs"); if (com.example.facehandscanner.BuildConfig.DEBUG) DebugCaptureRecorder.markStart("face", if (lensFacing == LensFacing.FRONT) "front" else "back"); message(FaceAttentionCue.countMessage(2), true)
             fun reject(text: String) {
+                logResult("rejected")
                 traceOutcome("rejected", text)
                 reset(paused = true)
                 armed = false; showSaved = false; savedFace = null; verifiedPreview = null; rejectedPhoto = text
@@ -341,7 +384,7 @@ fun CameraPreview(
                         if (disposed || !resumed() || !flow.jpegReceived(token)) { closeSource(); traceOutcome("cancelled", "stale photo callback"); return }
                         photoStage = FacePhotoStage.READ
                         syncUi(); event("photo_received")
-                        message("ถ่ายภาพแล้ว ขยับตัวและลดโทรศัพท์ลงได้ กำลังตรวจภาพ", true)
+                        message(FaceAttentionCue.countMessage(maxOf(countStep, 2)), true)
                         try {
                             val submittedAtNs=trace?.nowNanos()
                             captureWorker.execute {
@@ -371,7 +414,7 @@ fun CameraPreview(
                                                 photoStage = stage
                                         } }, onVerifiedPreview = { preview, w, h -> main.execute {
                                             if (!disposed && resumed() && flow.accepts(token) && flow.stage == FaceFlowStage.SAVE) {
-                                                verifiedPreview = Triple(preview, w, h); showSaved = true; event("result_shown_before_save")
+                                                verifiedPreview = Triple(preview, w, h); showSaved = true; event("result_shown_before_save"); logResult("preview")
                                             }
                                         } }) {
                                         val uiSubmittedAtNs=trace?.nowNanos()
@@ -406,6 +449,7 @@ fun CameraPreview(
                                         if (!disposed && savedFace == null && verifiedPreview != null) { verifiedPreview = null; showSaved = false }
                                     }
                                     else if (completed != null && flow.saved(token)) {
+                                        logResult("saved")
                                         traceOutcome("saved", "บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ")
                                         armed = false; rejectedPhoto = null; savedFace = completed; showSaved = true
                                         syncUi(); event("saved"); message("บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ", true)
@@ -729,6 +773,7 @@ fun CameraPreview(
             com.example.facehandscanner.core.DebugMemory.log("face_screen_dispose_start")
             photoProcessing = false
             disposed = true; captureActive?.cancel(); captureActive = null; flow.reset(SystemClock.elapsedRealtime(),true); restartCapture = null
+            clearCount()
             handler.removeCallbacksAndMessages(null); lifecycleOwner.lifecycle.removeObserver(observer)
             setLiveEnabled = null
             camera2Observer?.let { lifecycleOwner.lifecycle.removeObserver(it) }

@@ -3,11 +3,12 @@ package com.example.facehandscanner.camera
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Two seconds of fresh, eligible post-AF observations. No image/Bitmap retained.
+/** Fresh, eligible post-AF observations. No image/Bitmap retained.
  * Movement is measured against the START of the hold so slow drift cannot pass.
  */
-internal class HandCaptureMotionGate {
-    companion object { const val HOLD_DURATION_MS = 2000L }
+internal class HandCaptureMotionGate(private val requiredHoldMs: Long = HOLD_DURATION_MS) {
+    companion object { const val HOLD_DURATION_MS = 1000L // 2026-12-03 H-A: shoot at "2" of the 1-2-3 count
+    }
     private data class Sample(val side: HandSide, val width: Int, val height: Int,
         val points: List<Pair<Float,Float>>, val span: Float)
     private var anchor: Sample? = null
@@ -48,7 +49,7 @@ internal class HandCaptureMotionGate {
         if (at-previousAt<HandLivePolicy.MIN_SAMPLE_INTERVAL_MS) return false
         previousAt=at
         // Count image evidence time, not callback waiting/queue time.
-        progress=((at-holdStartedAt).toFloat()/HOLD_DURATION_MS).coerceIn(0f,1f)
-        return at-holdStartedAt>=HOLD_DURATION_MS
+        progress=((at-holdStartedAt).toFloat()/requiredHoldMs).coerceIn(0f,1f)
+        return at-holdStartedAt>=requiredHoldMs
     }
 }

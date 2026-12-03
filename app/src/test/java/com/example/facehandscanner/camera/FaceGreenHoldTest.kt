@@ -12,21 +12,21 @@ class FaceGreenHoldTest {
         it.observe(sample,true,true,1200,1200)
     }
 
-    @Test fun greenRemainsThroughTwoSecondHoldAndCameraAcquisition() {
+    @Test fun greenRemainsThroughOneSecondHoldAndCameraAcquisition() {
         val f=holding()
         assertTrue(FaceGuideState.from(f,true).greenFrame)
-        for(t in listOf(1700L,2200L,2700L)) {
+        for(t in listOf(1400L,1600L,1800L,2199L)) {
             assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,t,t).action)
             assertTrue(FaceGuideState.from(f,true).greenFrame)
         }
-        assertEquals(FaceFlowAction.CAPTURE,f.observe(sample,true,true,3200,3200).action)
+        assertEquals(FaceFlowAction.CAPTURE,f.observe(sample,true,true,2200,2200).action)
         val feedback=FaceGuideState.from(f,false) // preview may be paused while CameraX acquires JPEG
         assertTrue(feedback.greenFrame)
         assertFalse(feedback.frameEligible)
         assertEquals(FaceGuidePhase.CAPTURE,feedback.phase)
-        assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,3300,3300).action)
+        assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,2300,2300).action)
         assertTrue(f.jpegReceived(f.token))
-        assertFalse(FaceGuideState.from(f,false).greenFrame)
+        assertTrue(FaceGuideState.from(f,false).greenFrame)
     }
 
     @Test fun briefPauseKeepsGreenWithoutCountingInvalidTimeOrAllowingCapture() {
@@ -40,8 +40,8 @@ class FaceGreenHoldTest {
         assertEquals(progress,paused.progress,0f)
         assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,2000,2000).action)
         assertEquals(progress,f.progress,0f)
-        for(t in listOf(2500L,3000L)) assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,t,t).action)
-        assertEquals(FaceFlowAction.CAPTURE,f.observe(sample,true,true,3500,3500).action)
+        for(t in listOf(2200L,2400L,2499L)) assertEquals(FaceFlowAction.NONE,f.observe(sample,true,true,t,t).action) // 2026-12-02: 500 ms counted before the pause
+        assertEquals(FaceFlowAction.CAPTURE,f.observe(sample,true,true,2500,2500).action)
     }
 
     @Test fun realFailureAndExpiredPauseClearGreen() {

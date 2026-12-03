@@ -32,7 +32,7 @@ class FaceGuidancePresenterTest {
         }
         assertNull(p.updateFrame(FaceAttentionCue.INSTRUCTION, 3400, true))
         assertEquals(FaceAttentionCue.INSTRUCTION, p.updateFrame(FaceAttentionCue.INSTRUCTION, 3700, true))
-        assertEquals(FaceAttentionCue.holdMessage(.5f), p.updateFrame(FaceAttentionCue.holdMessage(.5f), 3750, true))
+        assertNull(p.updateFrame(FaceAttentionCue.holdMessage(.5f), 3750, true)) // 2026-12-02: hold text is now the fixed "1" step, same as INSTRUCTION
         assertEquals(wait, p.updateFrame(wait, 3800, false))
         assertNull(p.tick(6000))
     }

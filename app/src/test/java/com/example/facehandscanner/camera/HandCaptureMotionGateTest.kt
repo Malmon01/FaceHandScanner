@@ -8,20 +8,20 @@ class HandCaptureMotionGateTest {
         handSides=listOf(HandSide.RIGHT),handPoses=listOf(HandPose.OPEN),handFacings=listOf(HandFacing.PALM),
         imageWidth=640,imageHeight=480,palmTiltDegrees=listOf(10f),
         handPoints=listOf(PalmCaptureFixture.points(shift)))
-    @Test fun postFocusRequiresTwoSecondsOfFreshImageEvidenceThenExpires() {
+    @Test fun postFocusRequiresOneSecondOfFreshImageEvidenceThenExpires() {
         val gate=HandCaptureMotionGate(); val permission=HandFocusPermission()
         permission.begin(1000); permission.afterFocus(1200)
-        val a=frame(1300); val c=frame(3300)
+        val a=frame(1300); val c=frame(2300)
         permission.observePreparedFrame(a.analysisStartedAtMs,gate.update(a,1400),1400)
         assertFalse(permission.canCapture(a.analysisStartedAtMs,1400))
         assertFalse(gate.update(a,1450))
-        for(at in listOf(1800L,2300L,2800L)) {
+        for(at in listOf(1800L,2200L)) {
             permission.observePreparedFrame(at,gate.update(frame(at),at+100),at+100)
             assertFalse(permission.canCapture(at,at+100))
         }
-        permission.observePreparedFrame(c.analysisStartedAtMs,gate.update(c,3400),3400)
-        assertTrue(permission.canCapture(c.analysisStartedAtMs,3400))
-        assertTrue(permission.expire(4101)); assertFalse(permission.canCapture(c.analysisStartedAtMs,4101))
+        permission.observePreparedFrame(c.analysisStartedAtMs,gate.update(c,2400),2400)
+        assertTrue(permission.canCapture(c.analysisStartedAtMs,2400))
+        assertTrue(permission.expire(3101)); assertFalse(permission.canCapture(c.analysisStartedAtMs,3101))
     }
     @Test fun movementBadPoseAndPersonSideChangeRequireNewEvidence() {
         val gate=HandCaptureMotionGate()
@@ -43,7 +43,7 @@ class HandCaptureMotionGateTest {
         assertFalse(gate.update(frame(1000),1050))
         assertFalse(gate.update(frame(1001),1051))
         assertFalse(gate.update(frame(1100),1150))
-        assertEquals(.05f,gate.progress,.001f)
+        assertEquals(.1f,gate.progress,.001f) // 2026-12-03: 100 ms of a 1000 ms hold
     }
     @Test fun changedImageGeometryRequiresANewFullHold() {
         val gate=HandCaptureMotionGate()
@@ -55,23 +55,24 @@ class HandCaptureMotionGateTest {
             } })
         assertFalse(gate.update(resized,1450))
         assertFalse(gate.update(resized.copy(analysisStartedAtMs=1800),1850))
-        assertEquals(.2f,gate.progress,.001f)
-        assertFalse(gate.update(resized.copy(analysisStartedAtMs=2600),2650))
-        assertTrue(gate.update(resized.copy(analysisStartedAtMs=3400),3450))
+        assertEquals(.4f,gate.progress,.001f)
+        assertFalse(gate.update(resized.copy(analysisStartedAtMs=2200),2250))
+        assertTrue(gate.update(resized.copy(analysisStartedAtMs=2400),2450))
     }
     @Test fun gradualDriftCannotAccumulateAStillHold() {
         val gate=HandCaptureMotionGate()
-        for(i in 0..8) assertFalse(gate.update(frame(1000L+i*500,shift=i*15f),1100L+i*500))
+        // 2026-12-03: 1 s hold; the drift must still cross the 6% start-anchor limit within one hold.
+        for(i in 0..8) assertFalse(gate.update(frame(1000L+i*500,shift=i*25f),1100L+i*500))
         assertTrue(gate.progress<1f)
     }
     @Test fun callbackLatencyCannotSubstituteForImageHoldTime() {
         val gate=HandCaptureMotionGate()
         assertFalse(gate.update(frame(1000),1000))
+        assertFalse(gate.update(frame(1250),1950))
         assertFalse(gate.update(frame(1500),2200))
-        assertFalse(gate.update(frame(2000),2700))
-        assertFalse(gate.update(frame(2500),3200))
+        assertFalse(gate.update(frame(1750),2450))
         assertEquals(.75f,gate.progress,.001f)
-        assertTrue(gate.update(frame(3000),3700))
+        assertTrue(gate.update(frame(2000),2700))
     }
     @Test fun missingHandAndLongFrameGapRestartTheHold() {
         val gate=HandCaptureMotionGate()
@@ -81,5 +82,18 @@ class HandCaptureMotionGateTest {
         assertFalse(gate.update(frame(3000),3100))
         assertFalse(gate.update(frame(5000),5100))
         assertEquals(0f,gate.progress,0f)
+    }
+    @Test fun configurableHoldKeepsItsDurationAndDefaultIsOneSecond() {
+        val defaultGate=HandCaptureMotionGate()
+        assertFalse(defaultGate.update(frame(1000),1050))
+        assertFalse(defaultGate.update(frame(1500),1550))
+        assertTrue(defaultGate.update(frame(2000),2050))
+
+        val overrideGate=HandCaptureMotionGate(requiredHoldMs=2000L)
+        assertFalse(overrideGate.update(frame(1000),1050))
+        assertFalse(overrideGate.update(frame(1500),1550))
+        assertFalse(overrideGate.update(frame(2000),2050))
+        assertFalse(overrideGate.update(frame(2900),2950))
+        assertTrue(overrideGate.update(frame(3000),3050))
     }
 }

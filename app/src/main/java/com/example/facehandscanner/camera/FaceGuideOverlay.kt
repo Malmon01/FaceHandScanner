@@ -46,15 +46,16 @@ internal data class FaceGuideFeedback(
     val message: String = when (phase) {
         FaceGuidePhase.ALIGN -> FacePlacementGuidance.WAITING
         FaceGuidePhase.LOOK, FaceGuidePhase.HOLD, FaceGuidePhase.FOCUS -> FaceAttentionCue.INSTRUCTION
-        FaceGuidePhase.CAPTURE -> "กำลังถ่ายใบหน้า ค้างนิ่ง"
-        FaceGuidePhase.VERIFY -> "ถ่ายภาพแล้ว ขยับตัวและลดโทรศัพท์ลงได้ กำลังตรวจภาพ"
+        FaceGuidePhase.CAPTURE -> FaceAttentionCue.countMessage(2)
+        FaceGuidePhase.VERIFY -> FaceAttentionCue.countMessage(3)
         FaceGuidePhase.SAVED -> "บันทึกภาพใบหน้าแล้ว"
     },
+    val countStep: Int = 0,
     val preparationActive: Boolean = phase in listOf(FaceGuidePhase.FOCUS,FaceGuidePhase.HOLD),
     val frameEligible: Boolean = false,
     // Display state only. CAPTURE already passed synchronous shutter authorization;
     // a brief supported hold pause may retain green without granting a shutter.
-    val greenFrame: Boolean = phase == FaceGuidePhase.CAPTURE ||
+    val greenFrame: Boolean = phase in listOf(FaceGuidePhase.CAPTURE, FaceGuidePhase.VERIFY) ||
         (frameEligible && phase in listOf(FaceGuidePhase.FOCUS, FaceGuidePhase.HOLD))
 )
 
@@ -69,7 +70,8 @@ internal fun FaceGuideOverlay(
     val ready = feedback.greenFrame
     // The countdown follows the same state as the green frame, including brief hold pauses.
     val visibleGuidance = when {
-        feedback.phase == FaceGuidePhase.CAPTURE -> feedback.message
+        feedback.phase in listOf(FaceGuidePhase.CAPTURE, FaceGuidePhase.VERIFY) ->
+            if (feedback.countStep in 1..3) FaceAttentionCue.countMessage(feedback.countStep) else feedback.message
         feedback.phase == FaceGuidePhase.HOLD && ready -> FaceAttentionCue.holdMessage(feedback.progress)
         else -> guidance
     }

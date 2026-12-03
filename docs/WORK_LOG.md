@@ -1,3 +1,94 @@
+## 2026-12-03 · Hand: processing screen after 2.5 s instead of 2 s
+
+- **Changed:** The hand `processingDue` delay went from 2000 to 2500 ms (`HandCameraPreview.kt:1538`), as the user decided. On the Tecno, hand checks end at 1.8–2.1 s, so the "ลดมือลงได้" screen flashed for less than 0.1 s in 2 of 24 shots. Slow phones still get the screen. Face is unchanged (it finishes in about 1.5 s). This was a one-number edit made directly, not through Codex.
+- **Verification:** 595 unit tests pass, Release builds and is installed on the Tecno.
+- **Remaining check:** not re-shot on the phone. Nothing is committed.
+
+## 2026-12-03 · Hand: 1-2-3 count, shoot at "2", check while counting (H-A)
+
+- **Changed:**
+  - The user approved H-A. After focus the palm holds still 1 s (`HandCaptureMotionGate.HOLD_DURATION_MS` 2000 → 1000), and the photo is taken at "ค้างมือนิ่ง… 2".
+  - The camera view stays up with "3 กำลังตรวจภาพ" while the single photo is checked and saved.
+  - `HandCaptureProcessing` appears only if the capture is still busy 2 s after the shutter.
+  - Photo checks and motion thresholds are unchanged.
+  - Test builds can set the hold time with `files/hand_hold_ms.txt` (500–3000).
+  - New log tag `HandCount`.
+  - The face instruction text now says 1 s instead of 2 s; it was left over from the face round.
+  - Spec: [TASK_2026-12-03_hand_count_overlap.md](project/codex/TASK_2026-12-03_hand_count_overlap.md). Backup: `rollback/before-hand-count-overlap-20261203/`.
+- **Verification:**
+  - 595 unit tests pass. 5 gate tests were moved to 1 s timings with the same meaning: 3 by Codex, plus 2 more (the progress value, and the drift test now drifts 25 px per 500 ms so it still crosses the 6% limit within one hold).
+  - A new test covers the 2 s override.
+  - Release compiles and builds.
+  - On the device, `ScanViewportLayoutTest` and `FaceUsabilityLayoutTest` pass (7/7).
+  - `HandPosePairDeviceTest` cannot run because its fixture frames are not on the phone. This is not a code failure.
+- **Hand blur A/B (user, Tecno front camera, test build, same light, 16:48–16:53):**
+  - 1 s: 10/10 saved, 0 still unclear, finger-edge width median 3.25 px, edge strength median 21.0 (min 19.3).
+  - 2 s: 9/9 saved, 0 still unclear, width median 3.00 px, strength median 22.2 (min 21.3).
+  - 2 s looks slightly sharper (strength about 5% higher), but every photo passed in both sets.
+  - The 1 s hold is kept.
+  - Shutter → result was 1.76–2.01 s (test build). The processing screen appeared 1/19 times (2,008 ms).
+  - Data: [hand_blur_ab.csv](../build/hand-count-overlap-20261203/tecno/pull/files/hand_blur_ab.csv), script [hand_blur_ab.py](../build/hand-count-overlap-20261203/hand_blur_ab.py).
+- **Note:** with a 1 s hold, a slow drift below 6% of the image per second can now pass the stillness check. This round's photos showed no blur from it.
+- **Release, back camera (user, 5 shots, 16:59–17:00):**
+  - 5/5 saved.
+  - Shutter → result 1.89–2.09 s, median 1.94 s.
+  - The processing screen appeared 1/5 times (at 2,014 ms; result at 2,092 ms).
+  - Release is about as fast as the test build here, because saving the pair takes most of the time ([logcat](../build/hand-count-overlap-20261203/tecno/release_back_logcat.txt)).
+  - The results sit right at the 2 s processing-screen mark, so the screen flashes up briefly in about 1 of 12 shots overall.
+- **Remaining check:**
+  - Only one person was tested.
+  - No back-camera blur A/B was run.
+  - Nothing is committed.
+
+## 2026-12-03 · Face blur A/B, same light: 1 s hold kept
+
+- **Changed:** No code changes. The user shot 12 more photos at a 1 s hold, right after the 2 s set, in the same place and light (12-03 11:59–12:00). Photos: `build/face-count-overlap-20261202/tecno/blur_ab2/`. CSVs: [1 s](../build/face-count-overlap-20261202/tecno/blur_ab2/blur_ab_A2_1s.csv), [2 s](../build/face-count-overlap-20261202/tecno/blur_ab2/blur_ab_B_2s.csv).
+- **Result, same light:**
+  - 1 s: 1/12 failed sharpness, median score 349 (256–389).
+  - 2 s: 5/13 failed sharpness, median score 323 (245–398).
+  - Exposure was 30–40 ms in both sets.
+  - The 1 s hold does not make photos blurrier, so it stays, as approved. No 1.5 s fallback is needed.
+  - This is one person on one phone in one room, so it is not a general claim.
+- **Verification:** Reinstalled the Release arm64 APK (12-02 build, not debuggable), so the phone no longer runs the test build.
+- **Remaining check:** send the P'Off message (plan step 4). Then the hand plan can be approved. Nothing is committed.
+
+## 2026-12-03 · Face blur A/B: 1 s vs 2 s hold (plan step 3)
+
+- **Changed:** No code changes. The user shot set A (1 s hold, 12-02 16:37, 11 photos) and set B (2 s hold, 12-03 11:55, 14 photos) on the Tecno test build. The switch point is in [switch_ms.txt](../build/face-count-overlap-20261202/switch_ms.txt). Photos are in `build/face-count-overlap-20261202/tecno/blur_ab/` ([blur_ab.csv](../build/face-count-overlap-20261202/tecno/blur_ab/blur_ab.csv)).
+- **Result:**
+  - 1 s: 1/11 failed sharpness, median score 412 (273–482).
+  - 2 s: 5/13 failed sharpness, median score 323 (245–398), plus 1 backlight reject.
+  - The 1 s set was not blurrier. Exposure was 30–40 ms in both sets, so motion during exposure should be similar.
+  - The 2 s set's lower scores most likely come from different light. It was shot at noon on a different day and got 1 backlight reject. This is not proven.
+- **Remaining check:** this run cannot say whether 2 s is sharper than 1 s in the same light. It only shows that 1 s did not make photos blurrier. Optional: reshoot 10 photos at 1 s now, in the same light as set B. After that, reinstall Release and send the P'Off message.
+
+## 2026-12-02 · While the user rested: blur script, hand plan, clean-clone build
+
+- **Blur A/B script:** [blur_ab.py](../build/face-count-overlap-20261202/blur_ab.py) reads the test-build sidecars and splits photos into 1 s / 2 s sets by phone time. It reports sharpness score, sharpness failures and other failed rules. A dry run on the 12-01 pilot photos works. The test build is installed with `face_hold_ms.txt` = 1000; set A starts at phone time 1796194660154.
+- **Hand plan (draft, no code):** [HAND_COUNT_OVERLAP_PLAN_2026-12-02.md](project/HAND_COUNT_OVERLAP_PLAN_2026-12-02.md). Recommended: the same count with a test switch, decided by a hand blur A/B after the face result.
+- **Clean clone of GitHub `main` (63b0a70):** with only `ANDROID_HOME` set (no local.properties), unit tests, Release compile and debug APKs pass. The clone was deleted afterwards. This closes the 12-01 open check.
+- **Remaining check:** the user shoots 10 face photos at 1 s, then 10 at 2 s.
+
+## 2026-12-02 · Face: 1-2-3 count, shoot at "2", check while counting (option A, code step 1)
+
+- **Changed:** The user approved option A. The face now holds still 1 s (`HOLD_DURATION_MS` 2000 → 1000), then shoots at "2". The camera screen stays up with "ค้างนิ่ง… 2 / 3" while the single photo is checked. The result shows as soon as the check ends. The full-screen "ขยับตัวได้" screen appears only if the check is still running 2 s after the shutter. Photo checks are unchanged. Test builds can set the hold time with `files/face_hold_ms.txt` (500–3000). New log tag `FaceCount` (shutter, processing_screen, result sinceShutterMs). Spec: [TASK_2026-12-02_face_count_overlap.md](project/codex/TASK_2026-12-02_face_count_overlap.md). Backup: `rollback/before-face-count-overlap-20261202/`.
+- **Verification:** 594 unit tests pass, Release compiles, debug and androidTest APKs build. Four tests that hard-coded 2 s timings or the old text were updated to keep the same meaning (`FaceCurrentRequirementsTest`, `FaceGreenHoldTest`, `FaceGuidancePresenterTest`).
+- **Device (Tecno):** Replay of 49 photos: 48 the same, 1 changed: `bare_fringe` now fails sharpness (274 < 300). This comes from the 12-01 limit change (250 → 300), not this round. Median 1,452 ms ([replay.json](../build/face-count-overlap-20261202/tecno/replay.json)). `FaceUsabilityLayoutTest` 4/4 pass, including the green frame with "ค้างนิ่ง… 3". The Release arm64 APK is installed and logcat cleared for the timed shots.
+- **Release timing (user, Tecno, 20 shots):** shutter → result median 1.53 s (0.93–1.80 s). The "ขยับตัวได้" screen appeared 0/20 times, since every check ended before the 2 s mark. Hold start → result is about 2.5 s typical (log estimate 2.0–3.6 s; the longer ones include a hold restart). Before this round it was about 3.6–3.85 s. Outcomes: 10 passed, 10 rejected (EYE_HAIR 5, light 3, sharpness 1 of 16 that reached it, pose 1) ([logcat](../build/face-count-overlap-20261202/tecno/release_shots_logcat.txt)).
+- **Remaining check:** the 1 s vs 2 s blur comparison (plan step 3), which needs the test build with `face_hold_ms.txt`.
+
+## 2026-12-02 · Plan: take the face photo during the countdown, check while counting
+
+- **Changed:** Wrote a plan only, no code changes, following P'Off's 12-02 message. See [FACE_COUNT_OVERLAP_PLAN_2026-12-02.md](project/FACE_COUNT_OVERLAP_PLAN_2026-12-02.md).
+- **Verification:** Read the code (`FaceCaptureFlow`, `FaceAttentionCue`, `CameraPreview.startStillCapture`, `FaceCaptureUi`). From the 5 pilot shots, shutter → JPEG took 0.65–0.68 s.
+- **Remaining check:** The user still needs to approve the plan and choose A (shoot at 1 s) or B (shoot at 2 s).
+
+## 2026-12-01 · Project pushed to GitHub (public) for P'Off
+
+- **Changed:** Created `https://github.com/Malmon01/FaceHandScanner` (public), first commit `63b0a70`, 412 files. `.gitignore` excludes `/rollback`, `/.idea`, `/.kotlin` and the debug-only faceocc model (trained on non-commercial data; off by default, `FACE_OCC_JPEG_ENABLED=false`). It includes the 6 test face photos, as the user decided.
+- **Verification:** `gh repo view` shows PUBLIC, branch main. No build, local.properties or faceocc files were pushed.
+- **Remaining check:** a clean clone and build has not been run.
+
 ## 2026-12-01 · Pilot shots: capture sidecars and the evaluate-all checker work
 
 - **Changed:** No code changes. The user shot 5 faces and 6 back-camera hands on the Tecno (debug build). Pulled to `build/data-first-20261201/pilot/`.

@@ -90,6 +90,10 @@ class FaceUsabilityLayoutTest {
         val green = border()
         assertTrue("Capture border stays green",green.green > .85f && green.red < .8f)
         snapshot("capture-green")
+        compose.runOnIdle { feedback.value = FaceGuideFeedback(FaceGuidePhase.VERIFY, countStep = 3) }
+        compose.onNodeWithText(FaceAttentionCue.countMessage(3)).assertIsDisplayed()
+        val verifyingGreen = border()
+        assertTrue("Verify border stays green",verifyingGreen.green > .85f && verifyingGreen.red < .8f)
         compose.runOnIdle {
             feedback.value = FaceGuideFeedback(FaceGuidePhase.ALIGN)
             correction.value = "จัดใบหน้าให้อยู่กลางกรอบ"

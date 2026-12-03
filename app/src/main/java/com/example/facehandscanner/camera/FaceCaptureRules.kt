@@ -65,7 +65,10 @@ internal data class FaceHoldSample(
 )
 
 internal class FaceAutoCaptureGate(private val requiredHoldMs: Long = HOLD_DURATION_MS) {
-    companion object { const val HOLD_DURATION_MS = 2000L }
+    companion object {
+        // 2026-12-02 option A: shoot at "2" of the 1-2-3 count
+        const val HOLD_DURATION_MS = 1000L
+    }
     init {require(requiredHoldMs>0)}
     private var anchor: FaceHoldSample? = null
     private var since = 0L

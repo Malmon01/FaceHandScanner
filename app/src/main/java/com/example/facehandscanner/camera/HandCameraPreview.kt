@@ -89,6 +89,21 @@ private enum class HandCaptureStage(val label: String) {
     SAVING("กำลังบันทึกภาพ")
 }
 
+private fun handCountMessage(step: Int): String = when (step) {
+    1 -> "ค้างมือนิ่ง… 1"
+    2 -> "ค้างมือนิ่ง… 2  กำลังถ่าย"
+    else -> "ค้างมือนิ่ง… 3  กำลังตรวจภาพ"
+}
+
+private fun handCaptureStageMessage(stage: HandCaptureStage): String = when (stage) {
+    HandCaptureStage.CAPTURING -> "กำลังถ่ายภาพ กรุณาค้างมือนิ่ง"
+    HandCaptureStage.VERIFYING -> "ถ่ายแล้ว ✓ ลดมือลงได้ กำลังตรวจภาพ"
+    HandCaptureStage.ENCODING -> "ถ่ายแล้ว ✓ ลดมือลงได้ กำลังเตรียมไฟล์ภาพ"
+    HandCaptureStage.CHECKING_FILES -> "ถ่ายแล้ว ✓ ลดมือลงได้ กำลังตรวจไฟล์ภาพ"
+    HandCaptureStage.SAVING -> "ตรวจภาพผ่านแล้ว กำลังบันทึกภาพมือและฝ่ามือ"
+    else -> stage.label
+}
+
 // 2026-11-30: TEST BUILDS ONLY retain recent live hand geometry for shutter diagnostics.
 private data class DebugHandSample(
     val analysisAtMs: Long,
@@ -159,6 +174,8 @@ fun HandCameraPreview(
     var holdActive by remember(lensFacing, settings, lifecycleOwner) { mutableStateOf(false) }
     var captureObtained by remember(lensFacing, settings, lifecycleOwner) { mutableStateOf(false) }
     var captureStage by remember { mutableStateOf(HandCaptureStage.IDLE) }
+    var countStep by remember { mutableStateOf(0) }
+    var processingScreenDue by remember { mutableStateOf(false) }
 
     var captureBusy by remember {
         mutableStateOf(false)
@@ -201,7 +218,8 @@ fun HandCameraPreview(
                 captureObtained = captureObtained
             )
             if (captureStage in listOf(HandCaptureStage.CAPTURING, HandCaptureStage.VERIFYING,
-                    HandCaptureStage.ENCODING, HandCaptureStage.CHECKING_FILES, HandCaptureStage.SAVING)) {
+                    HandCaptureStage.ENCODING, HandCaptureStage.CHECKING_FILES, HandCaptureStage.SAVING) &&
+                processingScreenDue) {
                 HandCaptureProcessing(captureStage.label, captureObtained, Modifier.matchParentSize())
             }
 
@@ -300,7 +318,24 @@ fun HandCameraPreview(
         val mainHandler = Handler(Looper.getMainLooper())
         val worker = core.worker
         val poseStabilizer = HandPoseStabilizer()
-        val captureMotion = HandCaptureMotionGate()
+        val holdOverrideMs = if (com.example.facehandscanner.BuildConfig.DEBUG) {
+            runCatching { java.io.File(context.filesDir, "hand_hold_ms.txt").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() }
+                .getOrNull()?.takeIf { it in 500..3000 }?.toLong()
+        } else null
+        holdOverrideMs?.let { Log.i("HandCount", "event=hold_override ms=$it") }
+        val holdMs = holdOverrideMs ?: HandCaptureMotionGate.HOLD_DURATION_MS
+        val captureMotion = HandCaptureMotionGate(requiredHoldMs = holdMs)
+        var shutterAtMs = 0L
+        var resultLogged = true
+        var countThree: Runnable? = null
+        var processingDue: Runnable? = null
+        fun clearCount() {
+            countThree?.let(mainHandler::removeCallbacks); countThree = null
+            processingDue?.let(mainHandler::removeCallbacks); processingDue = null
+            countStep = 0
+            processingScreenDue = false
+            shutterAtMs = 0L
+        }
         // 2026-11-30: TEST BUILDS ONLY track the most recent preview frame sensor timestamp.
         var debugLastSnapSensorNs = 0L
         // 2026-11-30: TEST BUILDS ONLY keep a short main-thread ring buffer of live hand frames.
@@ -410,6 +445,11 @@ fun HandCameraPreview(
             if (paced && (captureFailureReason != null || (captureBusy && !focusPending))) return
             guidancePresenter.update(message, SystemClock.elapsedRealtime(), immediate = !paced)
                 ?.let { latestOnGuidance.value(it) }
+        }
+
+        fun showCountOrStage(stage: HandCaptureStage) {
+            showGuidance(if (processingScreenDue) handCaptureStageMessage(stage)
+                else handCountMessage(maxOf(countStep, 2)), paced = false)
         }
 
         fun resetDirectionVotes() {
@@ -524,6 +564,7 @@ fun HandCameraPreview(
             if (!disposed) {
                 when (event) {
                     Lifecycle.Event.ON_PAUSE -> {
+                        clearCount()
                         setRearTorchAutomatically(false)
                         clearPendingGuidance()
                         resetDirectionVotes()
@@ -597,6 +638,12 @@ fun HandCameraPreview(
             retryAutomatically: Boolean = true,
             notifyFailure: Boolean = retryAutomatically && captureBusy
         ) {
+            if (shutterAtMs > 0L && !resultLogged) {
+                val outcome = if (!retryAutomatically && message == "บันทึกภาพมือและฝ่ามือเรียบร้อยแล้ว") "saved" else "rejected"
+                Log.i("HandCount", "event=result outcome=$outcome sinceShutterMs=${SystemClock.elapsedRealtime() - shutterAtMs} countStep=$countStep processingScreen=$processingScreenDue")
+                resultLogged = true
+            }
+            clearCount()
             // 2026-11-30: TEST BUILDS ONLY discard live motion samples at capture reset.
             if (com.example.facehandscanner.BuildConfig.DEBUG) runCatching { debugHandSamples.clear() }
             // 2026-11-30: TEST BUILDS ONLY preserve every captured still that did not save.
@@ -693,6 +740,7 @@ fun HandCameraPreview(
                         holdProgress = 0f
                         holdActive = false
                         captureStage = HandCaptureStage.IDLE
+                        clearCount()
                         return@captureResult
                     }
 
@@ -755,7 +803,7 @@ fun HandCameraPreview(
 
                     captureBusy = true
                     captureStage = HandCaptureStage.ENCODING
-                    showGuidance("ถ่ายแล้ว ✓ ลดมือลงได้ กำลังเตรียมไฟล์ภาพ", paced = false)
+                    showCountOrStage(captureStage)
 
                     worker.execute {
                         var saved: SavedHandImage? = null
@@ -799,11 +847,7 @@ fun HandCameraPreview(
                                                 HandStorageStage.CHECKING_FILES -> HandCaptureStage.CHECKING_FILES
                                                 HandStorageStage.COMMITTING -> HandCaptureStage.SAVING
                                             }
-                                            showGuidance(when (stage) {
-                                                HandStorageStage.ENCODING -> "ถ่ายแล้ว ✓ ลดมือลงได้ กำลังเตรียมไฟล์ภาพ"
-                                                HandStorageStage.CHECKING_FILES -> "ถ่ายแล้ว ✓ ลดมือลงได้ กำลังตรวจไฟล์ภาพ"
-                                                HandStorageStage.COMMITTING -> "ตรวจภาพผ่านแล้ว กำลังบันทึกภาพมือและฝ่ามือ"
-                                            }, paced = false)
+                                            showCountOrStage(captureStage)
                                         }
                                     }
                                 }
@@ -855,6 +899,7 @@ fun HandCameraPreview(
                                     holdProgress = 0f
                                     holdActive = false
                                     captureStage = HandCaptureStage.IDLE
+                                    clearCount()
                                 }
                             } else if (completedImage != null) {
                                 val palm = completedImage.palmImage
@@ -1178,15 +1223,13 @@ fun HandCameraPreview(
                     focusPermission.observePreparedFrame(result.analysisStartedAtMs, steady, receivedAt)
                     holdActive = true
                     holdProgress = captureMotion.progress
-                    Log.i("HandCaptureHold", "imageAtMs=${result.analysisStartedAtMs} requiredMs=${HandCaptureMotionGate.HOLD_DURATION_MS} " +
+                    Log.i("HandCaptureHold", "imageAtMs=${result.analysisStartedAtMs} requiredMs=$holdMs " +
                         "progress=$holdProgress ready=$steady side=${result.handSides.singleOrNull()}")
                     if (!steady) {
-                        val remainingSeconds=kotlin.math.ceil((1f-holdProgress)*HandCaptureMotionGate.HOLD_DURATION_MS/1000.0)
-                            .toInt().coerceAtLeast(1)
-                        showGuidance("ค้างมือนิ่งอีก $remainingSeconds วินาที ระบบจะถ่ายอัตโนมัติ", paced = false)
+                        showGuidance(handCountMessage(1), paced = false)
                         return@HandFrameAnalyzer
                     }
-                    showGuidance("กำลังถ่ายภาพมือ ค้างนิ่ง", paced = false)
+                    showGuidance(handCountMessage(2), paced = false)
                     if (focusReady && focusPermission.canCapture(result.analysisStartedAtMs, receivedAt)) {
                         if (snapInFlight) pendingCaptureAfterSnap = true
                         else focusedCaptureAction?.invoke()
@@ -1475,6 +1518,24 @@ fun HandCameraPreview(
                 var pendingJpeg: (() -> Unit)? = null
 
                 fun shoot() {
+                    shutterAtMs = SystemClock.elapsedRealtime()
+                    resultLogged = false
+                    countStep = 2
+                    processingScreenDue = false
+                    Log.i("HandCount", "event=shutter holdMs=$holdMs")
+                    countThree = Runnable {
+                        if (isCurrent() && captureBusy && !processingScreenDue) {
+                            countStep = 3
+                            showGuidance(handCountMessage(3), paced = false)
+                        }
+                    }.also { mainHandler.postDelayed(it, 1000L) }
+                    processingDue = Runnable {
+                        if (isCurrent() && captureBusy) {
+                            processingScreenDue = true
+                            showGuidance(handCaptureStageMessage(captureStage), paced = false)
+                            Log.i("HandCount", "event=processing_screen sinceShutterMs=${SystemClock.elapsedRealtime() - shutterAtMs}")
+                        }
+                    }.also { mainHandler.postDelayed(it, 2500L) } // 2026-12-03: 2.5 s; Tecno hand checks end at 1.8-2.1 s
                     // 2026-12-01: TEST BUILDS ONLY mark the hand shutter time for capture sidecars.
                     if (com.example.facehandscanner.BuildConfig.DEBUG) DebugCaptureRecorder.markStart("hand", if (lensFacing == LensFacing.FRONT) "front" else "back")
                     // C7: Camera2 still (metered on the palm in the focus step), checked by the same analyzer.
@@ -1482,7 +1543,7 @@ fun HandCameraPreview(
                     debugHands = emptyList()
                     captureStage = HandCaptureStage.CAPTURING
                     holdProgress = 1f
-                    showGuidance("กำลังถ่ายภาพ กรุณาค้างมือนิ่ง", paced = false)
+                    showGuidance(handCountMessage(2), paced = false)
                     val captureStartedAt = SystemClock.elapsedRealtime()
                     Log.i("HandStillCapture", "เริ่มถ่ายภาพจริง (Camera2)")
                     cam2.takePhoto(null) { bytes, w, h, ts, reason ->
@@ -1537,7 +1598,7 @@ fun HandCameraPreview(
                                 if (!isCurrent()) { bytes.fill(0); return }
                                 captureObtained = true
                                 captureStage = HandCaptureStage.VERIFYING
-                                showGuidance("ถ่ายแล้ว ✓ ลดมือลงได้ กำลังตรวจภาพ", paced = false)
+                                showCountOrStage(captureStage)
                                 try {
                                     worker.execute {
                                         analyzer.analyzeCapturedJpeg(bytes, rotation, ts, generation, lensFacing,
@@ -1617,7 +1678,7 @@ fun HandCameraPreview(
                 latestEligibleFrame = null
                 holdActive = true
                 holdProgress = 0f
-                showGuidance("${candidate.handSides.singleOrNull()?.message ?: "ฝ่ามือ"}: ค้างนิ่ง 2 วินาทีเพื่อถ่ายภาพ")
+                showGuidance("${candidate.handSides.singleOrNull()?.message ?: "ฝ่ามือ"}: ${handCountMessage(1)}")
                 // AF completion previously removed its timeout and left this state
                 // waiting indefinitely when fresh frames kept failing angle/pose.
                 clearFocusTimeout()
@@ -1627,7 +1688,7 @@ fun HandCameraPreview(
                     }
                 }
                 focusTimeout = postFocusTimeout
-                mainHandler.postDelayed(postFocusTimeout, HandCaptureMotionGate.HOLD_DURATION_MS + 5000L)
+                mainHandler.postDelayed(postFocusTimeout, holdMs + 5000L)
 
             }
 
@@ -1937,6 +1998,7 @@ fun HandCameraPreview(
                 holdProgress = 0f
                 holdActive = false
                 captureStage = HandCaptureStage.IDLE
+                clearCount()
 
                 Log.e(
                     "HandCameraPreview",
@@ -2124,6 +2186,7 @@ fun HandCameraPreview(
             com.example.facehandscanner.core.DebugMemory.log("hand_screen_dispose_start")
             torchRequestId++
             clearPendingGuidance()
+            clearCount()
             disposed = true
             openAttempt.cancel()
             detachOpenObservers?.invoke()
@@ -2165,6 +2228,7 @@ fun HandCameraPreview(
             holdProgress = 0f
             holdActive = false
             captureStage = HandCaptureStage.IDLE
+            clearCount()
 
             lifecycleOwner.lifecycle.removeObserver(
                 lifecycleObserver

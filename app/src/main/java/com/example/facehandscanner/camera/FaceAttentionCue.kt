@@ -2,7 +2,7 @@ package com.example.facehandscanner.camera
 
 /** Preparation state only. No on-face label and no gaze requirement. */
 internal object FaceAttentionCue {
-    const val INSTRUCTION = "ค้างนิ่งอีก 2 วินาที ระบบจะถ่ายอัตโนมัติ"
+    const val INSTRUCTION = "ค้างนิ่ง… 1" // 2026-12-02: same text as the first count step
     const val FOCUS_INSTRUCTION = "กำลังปรับโฟกัส กรุณาค้างนิ่ง"
 
     fun guidance(flow: FaceCaptureFlow, currentFrameReady: Boolean, correction: FacePlacementHint): FacePlacementHint {
@@ -18,12 +18,15 @@ internal object FaceAttentionCue {
         return correction
     }
 
-    fun holdMessage(progress: Float): String {
-        val remaining=if(progress.isFinite())kotlin.math.ceil((1-progress.coerceIn(0f,1f))*FaceAutoCaptureGate.HOLD_DURATION_MS/1000.0).toInt().coerceAtLeast(1)else 2
-        return "ค้างนิ่งอีก $remaining วินาที ระบบจะถ่ายอัตโนมัติ"
-    }
+    fun holdMessage(progress: Float): String = "ค้างนิ่ง… 1"
 
     fun isHoldMessage(text: String)=text==INSTRUCTION || text==holdMessage(.5f)
+
+    fun countMessage(step: Int): String = when (step) {
+        1 -> "ค้างนิ่ง… 1"
+        2 -> "ค้างนิ่ง… 2  กำลังถ่าย"
+        else -> "ค้างนิ่ง… 3  กำลังตรวจภาพ"
+    }
 
     fun phaseChanged(hint: FacePlacementHint, displayed: String) = hint.text!=displayed &&
         hint.reason in listOf("ready","focus_pending","pre_focus_frame","await_new_analysis")
