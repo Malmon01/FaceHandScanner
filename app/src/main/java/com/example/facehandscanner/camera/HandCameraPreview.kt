@@ -325,6 +325,8 @@ fun HandCameraPreview(
         holdOverrideMs?.let { Log.i("HandCount", "event=hold_override ms=$it") }
         val holdMs = holdOverrideMs ?: HandCaptureMotionGate.HOLD_DURATION_MS
         val captureMotion = HandCaptureMotionGate(requiredHoldMs = holdMs)
+        val tiltGuidance = HandTiltGuidance()
+        var lastTiltFirst = false
         var shutterAtMs = 0L
         var resultLogged = true
         var countThree: Runnable? = null
@@ -564,6 +566,8 @@ fun HandCameraPreview(
             if (!disposed) {
                 when (event) {
                     Lifecycle.Event.ON_PAUSE -> {
+                        tiltGuidance.reset()
+                        lastTiltFirst = false
                         clearCount()
                         setRearTorchAutomatically(false)
                         clearPendingGuidance()
@@ -644,6 +648,8 @@ fun HandCameraPreview(
                 resultLogged = true
             }
             clearCount()
+            tiltGuidance.reset()
+            lastTiltFirst = false
             // 2026-11-30: TEST BUILDS ONLY discard live motion samples at capture reset.
             if (com.example.facehandscanner.BuildConfig.DEBUG) runCatching { debugHandSamples.clear() }
             // 2026-11-30: TEST BUILDS ONLY preserve every captured still that did not save.
@@ -1160,6 +1166,12 @@ fun HandCameraPreview(
                     ?: "หันผิวฝ่ามือเข้ากล้อง แล้วค้างนิ่งเพื่อวัดมุม"
 
 
+                val tiltDegrees = result.palmTiltDegrees.singleOrNull()
+                val tiltFirst = tiltGuidance.update(result.handCount, result.error, tiltDegrees)
+                if (com.example.facehandscanner.BuildConfig.DEBUG && tiltFirst != lastTiltFirst) {
+                    Log.i("HandTiltGuidance", "tilt=$tiltDegrees tiltFirst=$tiltFirst")
+                }
+                lastTiltFirst = tiltFirst
                 val fingerCorrection = "กางนิ้วทั้งห้าตามธรรมชาติ รวมถึงนิ้วโป้ง ให้เห็นฝ่ามือชัด"
                 val needsFingerCorrection = !result.error && result.handCount == 1 &&
                     (result.handPoses.singleOrNull() == HandPose.CLOSED ||
@@ -1170,7 +1182,7 @@ fun HandCameraPreview(
                     // must preempt reading-time pacing, including while awaiting post-AF input.
                     focusPermission.reset()
                     pendingCaptureAfterSnap = false
-                    showGuidance(fingerCorrection, paced = false)
+                    showGuidance(if (tiltFirst) angleCorrection else fingerCorrection, paced = false)
                 }
 
                 latestEligibleFrame = if (
@@ -1193,6 +1205,7 @@ fun HandCameraPreview(
                         pendingCaptureAfterSnap = false
                         resetHandHold()
                         val correction = when {
+                            tiltFirst -> angleCorrection
                             needsFingerCorrection -> fingerCorrection
                             result.handCount == 0 -> "ยกฝ่ามือเข้ากรอบ"
                             result.handCount > 1 -> "ใช้มือเพียงข้างเดียว"
@@ -1238,6 +1251,8 @@ fun HandCameraPreview(
                 }
 
                 val message = when {
+                    // 2026-12-08: tiltFirst needs one valid hand, so it only moves above the finger message.
+                    tiltFirst -> angleCorrection
                     needsFingerCorrection -> fingerCorrection
                     stableResult.error ->
                         "ตรวจมือไม่สำเร็จ กรุณาจัดมือใหม่"

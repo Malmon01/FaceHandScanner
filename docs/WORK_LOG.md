@@ -1,3 +1,57 @@
+## 2026-12-08 · Hand: Release flat-palm check after the tilt-message fix
+
+- **Tested:** Release build on the Tecno with the back camera. 3 of 3 flat palms were saved. Tilt read 15–22° and size 0.55–0.92 against a 0.50 minimum. Logs: `build/hand-tilt-guidance-20261208/release_flat_logcat.txt`.
+- **Timing:** Shutter to result took 2.27, 2.94 and 2.36 s. Earlier back-camera runs took 1.89–2.09 s. On the 2.94 s shot the processing screen showed at 2.5 s. The tilt change does not touch the photo check, so this is likely run-to-run variation, but it is not proven.
+- **Still to check:** Watch the timing over more shots. If results keep running past 2.5 s, revisit the 2.5 s delay.
+
+## 2026-12-08 · Hand: tilt message first when live tilt is clearly over 30°
+
+- **Changed:** The user approved. If the live palm tilt is above 30° for 3 frames in a row, live guidance shows the existing tilt correction before the finger, frame and size messages. Only the message order changed: no thresholds, gates or photo checks were touched.
+  - New `HandTiltGuidance.kt`, wired in `HandCameraPreview.kt`.
+  - Spec: [TASK_2026-12-08_hand_tilt_guidance_first.md](project/codex/TASK_2026-12-08_hand_tilt_guidance_first.md). Backup: `rollback/before-hand-tilt-guidance-20261208/`.
+  - Review fixes: kept the finger message's original rank relative to the other messages, and fixed a Codex unit test that did not reset between cases.
+- **Verification:**
+  - 599 unit tests pass, including 4 new ones. Release compiles and builds.
+  - Device retry (Tecno back camera, test build, [log](../build/hand-tilt-guidance-20261208/after_logcat.txt), [timeline](../build/hand-tilt-guidance-20261208/after_timeline.txt)): at about 40° the live tilt read 31–38°. The screen now shows the tilt correction ("กระดกปลายนิ้วออกจากกล้องเล็กน้อย") from 18:12:51 to 18:13:03; before the change, the same pose showed "กางนิ้ว…".
+  - After each timeout reset, the old finger message can show for about 0.3 s (3 frames) before the tilt message returns.
+  - Tilts that read 27–33° and swing around 30° still get the finger message.
+  - The flat-hand part did not save a photo this time. The hand was at the size limit (0.46–0.52 vs 0.50), so the hold kept timing out, and the one shot was rejected as "side unclear". The tilt rule was not active then, so this is unrelated to the change.
+- **Remaining check:** The Release APK is installed. The user should shoot 2–3 flat palms on Release to confirm normal capture. Nothing is committed.
+
+## 2026-12-08 · Study: why a tilted palm never gets tilt guidance
+
+- **Changed:** No code changes. The user tried a flat palm, then about 40°, then about 20°, on the Tecno back camera with the test build ([logcat](../build/hand-tilt-guidance-20261208/logcat.txt), [timeline](../build/hand-tilt-guidance-20261208/timeline.txt)). Report: [HAND_TILT_GUIDANCE_STUDY_2026-12-08.md](hand/HAND_TILT_GUIDANCE_STUDY_2026-12-08.md).
+- **Result:**
+  - At about 40°, the live tilt read 29–36°.
+  - The screen showed "กางนิ้วทั้งห้า…", "ถอยมือ…" and "มือเล็กเกินไป…", and never a tilt message.
+  - Live guidance ranks the finger, frame and size messages above the tilt message. A tilted palm looks short, so those checks fail first.
+  - The one shot taken at a tilt (live 26°, photo 32.2°) was rejected with the right tilt message, but only after the shutter.
+- **Proposal (awaiting approval):** show the tilt message first when the live tilt is above 30° for 3 frames in a row. Only the message order changes; no thresholds change.
+- **Remaining check:** user approval.
+
+## 2026-12-04 · DATA_FIRST steps 4–5: labels vs app, findings
+
+- **Changed:** No app code changes. The user labeled all 77 photos ([labels.csv](../build/data-first-20261204/labels.csv)). Labels were joined with the live decision, evaluate-all and the scores ([analysis.csv](../build/data-first-20261204/analysis.csv)). Report: [DATA_FIRST_RESULTS_2026-12-04.md](project/DATA_FIRST_RESULTS_2026-12-04.md).
+- **Result:** The app matches the labels on 59/65 photos (12 were marked unsure). Errors:
+  - 2 face blur passes (score 305 and 347).
+  - 1 glare false reject (bandBlob 3.52).
+  - 2 back-camera palm-detail false rejects (variance 1.69 and 1.74, while the blurred ones scored 1.57 and 1.97).
+  - 1 framing reject.
+- **Threshold check:** None of these can be fixed by moving a threshold. The clear and blurred values overlap, and 11-24 labels had true glare at 2.95–3.31.
+- **Other findings:** Tilting the palm about 40° never reaches the tilt check, so the user never sees tilt guidance. Face yaw of 23–24° and pitch of 18° pass, and the user is unsure whether such photos are usable; that is a policy question for P'Off.
+- **Remaining check:** The user chooses the next step. Options are a tilt-guidance study, an offline study of light-independent face sharpness, and asking P'Off about the angle limits.
+
+## 2026-12-04 · DATA_FIRST step 3: full shot set taken, labeling sheet ready
+
+- **Changed:** No app code changes. Wrote the shot list [DATA_FIRST_SHOT_LIST_2026-12-04.md](project/DATA_FIRST_SHOT_LIST_2026-12-04.md) (63 planned, including glasses glare for D3). The user shot 77 photos on the Tecno test build (12:19–12:40; retakes included): 38 face, 20 hand front, 19 hand back. Pulled to `build/data-first-20261204/pull/`.
+- **Live results:**
+  - Face: 4 glare rejects (D3 glare is now caught on these shots), 5 hair over eye, 3 backlit, 5 sharpness, 1 no face.
+  - Hand front: 19/20 saved.
+  - Hand back: 12/19 saved, with 4 palm detail, 2 finger pose/side, 1 out of frame.
+- **User report:** HB4 (about 20° tilt) was hard to shoot, and HB5 (about 40°) could not be shot at all. The hand looked too small when held far away, and went out of the frame when brought closer. The app never got to the tilt check, so its guidance did not mention the tilt.
+- **Verification:** Evaluate-all ran on the device over all archived photos (face 210, hand 188 records) → `build/data-first-20261204/eval_*.jsonl`.
+- **Remaining check:** The user labels the photos in `build/data-first-20261204/label.html` (served by `.claude/launch.json` "label-sheet"). The sheet saves to browser storage, and I read the labels back from the page. Then step 5 analysis.
+
 ## 2026-12-03 · Hand: processing screen after 2.5 s instead of 2 s
 
 - **Changed:** The hand `processingDue` delay went from 2000 to 2500 ms (`HandCameraPreview.kt:1538`), as the user decided. On the Tecno, hand checks end at 1.8–2.1 s, so the "ลดมือลงได้" screen flashed for less than 0.1 s in 2 of 24 shots. Slow phones still get the screen. Face is unchanged (it finishes in about 1.5 s). This was a one-number edit made directly, not through Codex.
