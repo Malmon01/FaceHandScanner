@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import android.util.Rational
 import android.view.Surface
 import android.view.TextureView
 import android.view.WindowManager
@@ -49,6 +50,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.facehandscanner.core.Camera2Rules
 import com.example.facehandscanner.core.CameraCandidate
 import com.example.facehandscanner.core.CameraChoiceRules
+import com.example.facehandscanner.BuildConfig
+import java.io.File
 
 private const val TAG = "Camera2Test"
 
@@ -144,6 +147,9 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
     private var previewBuilder: CaptureRequest.Builder? = null
     private var photoCallback: ((ByteArray?, Int, Int, Long, String) -> Unit)? = null
     @Volatile private var photoState = PhotoState.IDLE
+    private var photoId = 0L
+    private var precaptureTimeout: Runnable? = null
+    private var jpegTimeout: Runnable? = null
     private var photoStartedAt = 0L
     private var triggerFrame = Long.MAX_VALUE
     @Volatile private var lastAeState: Int? = null   // C5-2 log only: what did not settle when metering times out
@@ -153,6 +159,10 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
     // 2026-11-25 (user approved): meter on the face before the shot, like CameraX's startFocusAndMetering on the face
     // screen (C3-2: without it Camera2 exposed backlit faces ~1 stop brighter and the backlight rule never fired).
     private var maxAeRegions = 0
+    private var aeCompStep: Rational? = null
+    private var aeCompRange: android.util.Range<Int>? = null
+    private var aeCompUnsupportedLogged = false
+    private var aeCompSteps = 0
     private var maxAfRegions = 0
     private var cropW = 0
     private var cropH = 0
@@ -213,6 +223,12 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
         facingFront = front
         cameraId = id
         val c = manager.getCameraCharacteristics(id)
+        aeCompStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)
+        aeCompRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+        if ((aeCompStep == null || aeCompRange == null) && !aeCompUnsupportedLogged) {
+            Log.i("FaceAeComp", "event=unsupported")
+            aeCompUnsupportedLogged = true
+        }
         val sizes = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputSizes(SurfaceTexture::class.java)?.map { it.width to it.height }.orEmpty()
         val size = Camera2Rules.previewSize(sizes, previewMaxLong) ?: run { onStatus("กล้องไม่มีขนาดพรีวิว"); return }
@@ -390,9 +406,9 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
      * STILL_CAPTURE request. JPEG_ORIENTATION is 0 and the caller rotates, because a camera may either rotate the
      * pixels or only write EXIF. [done] gets (bytes, width, height, timestampNs, reason); bytes are null on failure.
      */
-    fun takePhoto(face: FloatArray?, done: (ByteArray?, Int, Int, Long, String) -> Unit) {
+    fun takePhoto(face: FloatArray?, boostEv: Float = 0f, done: (ByteArray?, Int, Int, Long, String) -> Unit) {
         val h = handler
-        if (h == null || !h.post { startPhoto(face, done) }) done(null, 0, 0, 0L, "camera_closed")
+        if (h == null || !h.post { startPhoto(face, boostEv, done) }) done(null, 0, 0, 0L, "camera_closed")
     }
 
     /** [face] = (centreX, centreY, uprightW, uprightH) of the single face in the analysis image, or null. */
@@ -477,7 +493,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                 }, handler)
                 b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
             } else focusTriggerFrame = 0L
-            mainHandler.removeCallbacks(focusAutoCancel); handler?.postDelayed(focusAutoCancel, 5000L)
+            handler?.removeCallbacks(focusAutoCancel); handler?.postDelayed(focusAutoCancel, 5000L)
             Log.i(TAG, "event=focus_start region=$region autoFocus=$hasAutoFocus")
         } catch (error: Exception) {
             Log.w(TAG, "event=focus_failed", error); focusCallback = null; done("unavailable")
@@ -524,11 +540,38 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
         Log.i(TAG, "event=focus_cleared why=$why")
     }
 
-    private fun startPhoto(face: FloatArray?, done: (ByteArray?, Int, Int, Long, String) -> Unit) {
+    private fun startPhoto(face: FloatArray?, boostEv: Float, done: (ByteArray?, Int, Int, Long, String) -> Unit) {
         val cs = session; val b = previewBuilder
         if (cs == null || b == null || jpegReader == null || photoState != PhotoState.IDLE) { done(null, 0, 0, 0L, "not_ready"); return }
+        photoId++
         photoCallback = done; analysisPaused = true; photoStartedAt = SystemClock.elapsedRealtime()
         try { applyFaceRegion(b, face) } catch (error: Exception) { Log.w(TAG, "event=photo_face_metering_failed", error) }
+        try {
+            val debugFile = BuildConfig.DEBUG && withAnalysis && File(context.filesDir, "face_ae_comp_ev.txt").exists()
+            val ev = if (!withAnalysis) 0f else if (debugFile) readAeCompEv() ?: 0f else boostEv
+            val source = if (debugFile) "debug_file" else "rule"
+            val step = aeCompStep
+            val range = aeCompRange
+            val steps = if (ev != null && step != null && range != null) {
+                Camera2Rules.aeCompSteps(ev, step.numerator, step.denominator, range.lower, range.upper)
+            } else 0
+            if (steps > 0 && ev != null && step != null && range != null) {
+                b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
+                session?.setRepeatingRequest(b.build(), repeating, handler)
+                aeCompSteps = steps
+                Log.i("FaceAeComp", "event=applied ev=$ev steps=$steps step=${step.numerator}/${step.denominator} range=${range.lower}..${range.upper} precapture=$precaptureAllowed source=$source")
+            } else {
+                aeCompSteps = 0
+                if (debugFile) Log.i("FaceAeComp", "event=off")
+            }
+        } catch (error: Exception) {
+            runCatching {
+                b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0)
+                session?.setRepeatingRequest(b.build(), repeating, handler)
+            }
+            aeCompSteps = 0
+            Log.w("FaceAeComp", "event=failed", error)
+        }
         if (!precaptureAllowed && !hasAutoFocus) { captureStill(); return }
         try {
             if (precaptureAllowed) b.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
@@ -541,14 +584,31 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                 }
             }, handler)
             Log.i(TAG, "event=photo_precapture_started")
-            handler?.postDelayed({ if (photoState == PhotoState.WAIT_PRECAPTURE || photoState == PhotoState.WAIT_NON_PRECAPTURE) {
-                Log.w(TAG, "event=photo_precapture_timeout state=$photoState lastAe=$lastAeState lastAf=$lastAfState autoFocus=$hasAutoFocus"); captureStill() } }, 1000)
+            val id = photoId
+            val timeout = Runnable {
+                val stateMatches = photoState == PhotoState.WAIT_PRECAPTURE || photoState == PhotoState.WAIT_NON_PRECAPTURE
+                if (com.example.facehandscanner.core.Camera2Rules.photoTimerValid(id, photoId, stateMatches)) {
+                    Log.w(TAG, "event=photo_precapture_timeout state=$photoState lastAe=$lastAeState lastAf=$lastAfState autoFocus=$hasAutoFocus"); captureStill()
+                } else if (stateMatches) {
+                    Log.w(TAG, "event=photo_stale_timer kind=precapture timerId=$id photoId=$photoId")
+                }
+            }
+            precaptureTimeout = timeout
+            handler?.postDelayed(timeout, 1000)
         } catch (error: Exception) {
             Log.e(TAG, "event=photo_precapture_failed", error); finishPhoto(null, 0, 0, 0L, "precapture_failed")
         } finally {
             b.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE)
             if (hasAutoFocus) b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
         }
+    }
+
+    private fun readAeCompEv(): Float? {
+        if (!BuildConfig.DEBUG || !withAnalysis) return null
+        return try {
+            File(context.filesDir, "face_ae_comp_ev.txt").readText().trim().toFloat()
+                .takeIf { it.isFinite() && it in 0f..2f }
+        } catch (_: Exception) { null }
     }
 
     private fun photoProgress(result: TotalCaptureResult) {
@@ -587,6 +647,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                 set(CaptureRequest.JPEG_ORIENTATION, 0)
                 appliedFps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                 if (torchOn && hasFlash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                if (aeCompSteps > 0) set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeCompSteps)
                 photoRegion?.let { region ->
                     set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
                     if (hasAutoFocus && maxAfRegions > 0) set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
@@ -599,7 +660,17 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                     Log.e(TAG, "event=photo_capture_failed reason=${f.reason}"); finishPhoto(null, 0, 0, 0L, "capture_failed")
                 }
             }, handler)
-            handler?.postDelayed({ if (photoState == PhotoState.WAIT_JPEG) { Log.e(TAG, "event=photo_jpeg_timeout"); finishPhoto(null, 0, 0, 0L, "jpeg_timeout") } }, 5000)
+            val id = photoId
+            val timeout = Runnable {
+                val stateMatches = photoState == PhotoState.WAIT_JPEG
+                if (com.example.facehandscanner.core.Camera2Rules.photoTimerValid(id, photoId, stateMatches)) {
+                    Log.e(TAG, "event=photo_jpeg_timeout"); finishPhoto(null, 0, 0, 0L, "jpeg_timeout")
+                } else if (stateMatches) {
+                    Log.w(TAG, "event=photo_stale_timer kind=jpeg timerId=$id photoId=$photoId")
+                }
+            }
+            jpegTimeout = timeout
+            handler?.postDelayed(timeout, 5000)
         } catch (error: Exception) {
             Log.e(TAG, "event=photo_capture_failed", error); finishPhoto(null, 0, 0, 0L, "capture_failed")
         }
@@ -622,7 +693,21 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
 
     private fun finishPhoto(bytes: ByteArray?, w: Int, h: Int, ts: Long, reason: String) {
         val cb = photoCallback ?: return
+        // removeCallbacks(null) would also drop other plain messages on this handler, so only remove real timers.
+        precaptureTimeout?.let { handler?.removeCallbacks(it) }
+        jpegTimeout?.let { handler?.removeCallbacks(it) }
+        precaptureTimeout = null; jpegTimeout = null
         photoCallback = null; photoState = PhotoState.IDLE
+        if (aeCompSteps > 0) {
+            runCatching {
+                previewBuilder?.let { b ->
+                    b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0)
+                    session?.setRepeatingRequest(b.build(), repeating, handler)
+                }
+            }
+            aeCompSteps = 0
+            Log.i("FaceAeComp", "event=cleared")
+        }
         clearFaceRegion()
         if (hasAutoFocus) runCatching { previewBuilder?.let { b -> b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
             session?.capture(b.build(), null, handler); b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE) } }

@@ -179,12 +179,12 @@ internal object FacePixelSampling {
         return result
     }
 
-    fun sharpness(source: FacePixelSource, face: Rect): Float? {
+    fun sharpness(source: FacePixelSource, face: Rect, size: Int = FaceImageQuality.SIZE): Float? {
         if (face.left < 0 || face.top < 0 || face.right > source.width || face.bottom > source.height ||
             face.width() < FaceImageQuality.SIZE || face.height() < FaceImageQuality.SIZE) return null
         val crop = Rect(face.left + face.width() / 10, face.top + face.height() / 10,
             face.right - face.width() / 10, face.bottom - face.height() / 10)
-        val n = FaceImageQuality.SIZE
+        val n = size
         val luma = FloatArray(n * n)
         for (y in 0 until n) for (x in 0 until n) {
             val sx = (crop.left + (x + 0.5f) * crop.width() / n - 0.5f).coerceIn(crop.left.toFloat(), (crop.right - 1).toFloat())
@@ -195,6 +195,6 @@ internal object FacePixelSampling {
             luma[y * n + x] = (source.luma(x0, y0) * (1 - dx) + source.luma(x1, y0) * dx) * (1 - dy) +
                 (source.luma(x0, y1) * (1 - dx) + source.luma(x1, y1) * dx) * dy
         }
-        return FaceImageQuality.variance(luma)
+        return FaceImageQuality.variance(luma, n)
     }
 }

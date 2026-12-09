@@ -1,10 +1,24 @@
 package com.example.facehandscanner.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Camera2RulesTest {
+    @Test fun aeCompensationEvMapsToClampedSteps() {
+        assertEquals(3, Camera2Rules.aeCompSteps(.5f, 1, 6, -12, 12))
+        assertEquals(3, Camera2Rules.aeCompSteps(1f, 1, 3, -12, 12))
+        assertEquals(12, Camera2Rules.aeCompSteps(2f, 1, 6, -12, 12))
+        assertEquals(12, Camera2Rules.aeCompSteps(5f, 1, 6, -12, 12))
+        assertEquals(0, Camera2Rules.aeCompSteps(Float.NaN, 1, 6, -12, 12))
+        assertEquals(0, Camera2Rules.aeCompSteps(-1f, 1, 6, -12, 12))
+        assertEquals(0, Camera2Rules.aeCompSteps(1f, 1, 6, 2, 1))
+        assertEquals(0, Camera2Rules.aeCompSteps(1f, 0, 1, -12, 12))
+        assertEquals(0, Camera2Rules.aeCompSteps(1f, 1, 0, -12, 12))
+    }
+
     @Test fun picksLargestFourByThreeWithinLimit() {
         val sizes = listOf(1920 to 1080, 1600 to 1200, 1280 to 960, 1280 to 720, 640 to 480, 320 to 240)
         assertEquals(1280 to 960, Camera2Rules.previewSize(sizes))
@@ -120,5 +134,21 @@ class Camera2RulesTest {
         assertEquals(0, Camera2Rules.analysisRotation(90, 90, front = false))
         assertEquals(180, Camera2Rules.analysisRotation(90, 270, front = false))
         assertEquals(90, Camera2Rules.analysisRotation(270, 180, front = true))
+    }
+
+    @Test fun photoTimerValidForSamePhotoAndMatchingState() {
+        assertTrue(Camera2Rules.photoTimerValid(7L, 7L, stateMatches = true))
+    }
+
+    @Test fun photoTimerRejectsOlderPhotoEvenWhenStateMatches() {
+        assertFalse(Camera2Rules.photoTimerValid(6L, 7L, stateMatches = true))
+    }
+
+    @Test fun photoTimerRejectsSamePhotoWhenStateDoesNotMatch() {
+        assertFalse(Camera2Rules.photoTimerValid(7L, 7L, stateMatches = false))
+    }
+
+    @Test fun photoTimerRejectsNewerPhoto() {
+        assertFalse(Camera2Rules.photoTimerValid(8L, 7L, stateMatches = true))
     }
 }

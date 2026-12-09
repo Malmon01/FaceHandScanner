@@ -121,6 +121,7 @@ fun CameraPreview(
         }.onFailure { Log.w("DebugCapture", "Could not register face gravity sensor", it) }.getOrNull() else null
         val analysisWorker = Executors.newSingleThreadExecutor()
         val lightLatch = FaceLightLatch()
+        var lastLiveLighting: FaceLightMeasurement? = null
         val captureWorker = Executors.newSingleThreadExecutor()
         val accessoryClassifier = FaceAccessoryClassifier(timingEnabled=showPoseNumbers,segmentContext=context.applicationContext) { path -> com.example.facehandscanner.core.ModelAssets.map(context.applicationContext.assets,path) }
         val photoProcessor = FaceCaptureProcessor()
@@ -468,7 +469,13 @@ fun CameraPreview(
                     // C5-3b: Camera2 JPEG (rotation applied by the processor; crop = what the full-screen preview shows).
                     val cam = checkNotNull(camera2)
                     val viewW = surfaceView.width.toFloat(); val viewH = surfaceView.height.toFloat()
-                    cam.takePhoto(null) { bytes, w, h, ts, reason ->
+                    val lighting = lastLiveLighting
+                    val boostEv = FaceExposureBoost.boostEv(lighting)
+                    val faceMean = lighting?.meanBrightness
+                    val backgroundMean = lighting?.backgroundMean
+                    val ratio = if (faceMean != null && faceMean > 0f && backgroundMean != null) backgroundMean / faceMean else null
+                    Log.i("FaceAeComp", "event=decide ev=$boostEv faceMean=$faceMean bg=$backgroundMean ratio=$ratio")
+                    cam.takePhoto(null, boostEv) { bytes, w, h, ts, reason ->
                         val receivedAtMs = SystemClock.elapsedRealtime()
                         main.execute {
                             if (bytes == null) {
@@ -582,6 +589,7 @@ fun CameraPreview(
                     val feature = FaceCaptureRules.previewStatus(result.features)
                     val poseText = posePrompt.update(result.features,now)
                     val light = lightLatch.update(result.lighting?.let(FaceLightingRules::assess) ?: FaceLightingStatus.UNKNOWN, now)
+                    lastLiveLighting = if (result.faceCount == 1) result.lighting else null
                     val sharp = FaceImageQuality.isSharp(result.sharpness)
                     val inSource = result.faceBounds.singleOrNull()?.let {
                         it.left >= 0 && it.top >= 0 && it.right <= result.imageWidth && it.bottom <= result.imageHeight

@@ -1,10 +1,19 @@
 package com.example.facehandscanner.core
 
+import kotlin.math.roundToInt
+
 /**
  * 2026-11-24 step C1 (CameraX -> Camera2, user approved): pure rules for the Camera2 preview, kept out of the
  * Android classes so they can be unit-tested.
  */
 internal object Camera2Rules {
+    /** 2026-12-09 test B: EV -> AE compensation steps, clamped to the camera range. 0 for invalid input or ev <= 0. */
+    fun aeCompSteps(ev: Float, stepNumerator: Int, stepDenominator: Int, min: Int, max: Int): Int {
+        if (!ev.isFinite() || ev <= 0f || stepNumerator <= 0 || stepDenominator <= 0 || min > max) return 0
+        val steps = (ev / (stepNumerator.toFloat() / stepDenominator)).roundToInt().coerceIn(min, max)
+        return steps.coerceAtLeast(0)
+    }
+
     /**
      * Preview size: 4:3 like the face screen, long side at most [maxLong] to keep memory low on 2 GB phones.
      * Largest 4:3 size within the limit; otherwise the smallest size within the limit; otherwise the smallest size.
@@ -144,4 +153,8 @@ internal object Camera2Rules {
 
     /** ML Kit rotation for the front camera in portrait (display rotation 0): sensor orientation, as Google's guide does. */
     fun frontAnalysisRotation(sensorOrientation: Int, displayDegrees: Int): Int = ((sensorOrientation + displayDegrees) % 360 + 360) % 360
+
+    /** 2026-12-09: a photo timer may act only for the photo that started it, and only in the state it guards. */
+    fun photoTimerValid(timerPhotoId: Long, currentPhotoId: Long, stateMatches: Boolean): Boolean =
+        timerPhotoId == currentPhotoId && stateMatches
 }

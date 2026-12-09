@@ -1,3 +1,127 @@
+## 2026-12-09 · Camera2: stale photo timers fixed — tested on Tecno
+
+- **Changed** (user approved; [TASK](project/codex/TASK_2026-12-09_face_stale_photo_timer.md); backup `rollback/before-face-stale-timer-20261209/`; Codex wrote it and I reviewed every line):
+  - Each photo gets an id, and the 1 s precapture and 5 s JPEG timers act only for their own photo.
+  - Both timers are removed in `finishPhoto`. I added the null guard so `removeCallbacks(null)` cannot clear other handler messages.
+  - `focusAutoCancel` is now removed on the right handler.
+- **Verified:**
+  - 607/607 unit tests pass (+4). Debug and Release build.
+  - **Tecno debug, quick white-wall shots:** 17 shots, 15 of them started inside the old 5 s window. 0 `photo_jpeg_timeout`, 0 "ถ่ายภาพไม่สำเร็จ"; before the fix it was 2/10. All 17 were rejected as "not sharp" (score 71–87, ISO ~1550; the room was dimmer).
+  - **Front-lit faces:** 7/7 saved, no boost.
+  - **Palm:** 3/3 saved (1.97–2.12 s).
+  - Logs: `build/face-stale-timer-20261209/`.
+- **Limit:** The gaps between shots were 3.6–4.2 s. The original failures happened at about 4.8 s, so the exact collision moment was not reproduced. The unit tests cover that logic.
+- **Still to check:** Commit (192 sharpness + exposure boost + this fix).
+
+## 2026-12-09 · Camera2: spec to fix the stale photo timers (waiting for approval)
+
+- **Spec:** [TASK_2026-12-09_face_stale_photo_timer.md](project/codex/TASK_2026-12-09_face_stale_photo_timer.md). Each photo gets an id. The 1 s precapture timer and the 5 s JPEG timer act only for the photo that started them, and both are removed in `finishPhoto`. Also fixes the `focusAutoCancel` removal, which used the wrong handler. The timeouts, log texts and capture logic stay the same.
+- **Still to check:** The user approves. Then Codex, review, build, and phone tests: 10 quick white-wall shots, 5 front-lit shots and 3 palm shots.
+
+## 2026-12-09 · Face: found why some shots fail at count "2" (stale 5 s JPEG timer) — not fixed yet
+
+- **Found** (from `build/face-ae-boost-20261209/wall_logcat.txt`): 2 of the 10 white-wall shots ended with `photo_jpeg_timeout` only about 0.8 s after the shutter. Each timeout fired exactly 5.0 s after the **previous** photo's `photo_metering_done` (41.581→46.583, 50.863→55.867). In `Camera2FaceCamera.captureStill`, the 5 s `postDelayed` timeout is never cancelled when a photo finishes. When the next photo is in WAIT_JPEG at that moment, the old timer kills it ("ถ่ายภาพไม่สำเร็จ"). This bug was there before; the 1 s precapture timer has the same pattern. It probably explains the open 10:42:29 capture-failed event too.
+- **Still to check:** The user approves a fix. Then the fix, plus quick repeated shots on the phone.
+
+## 2026-12-09 · Face: real +0.5 EV boost when the live face is darker than the background — built and tested on Tecno
+
+- **Changed** (user approved; [TASK](project/codex/TASK_2026-12-09_face_ae_boost_real.md); backup `rollback/before-face-ae-boost-real-20261209/`; Codex wrote it and I reviewed every line):
+  - New `FaceExposureBoost`: +0.5 EV when the live bg/face ratio is ≥ 1.35 and the face mean is ≤ 125.
+  - `CameraPreview` passes the boost to `Camera2FaceCamera.takePhoto`.
+  - The debug file still overrides the value.
+  - No pass/fail rule changed.
+- **Verified:**
+  - 603/603 unit tests pass (+3). Debug and Release both build.
+  - **Debug, white wall** (`build/face-ae-boost-20261209/`): boosted 10/10 (ratio 1.48–1.59). 4 saved, 4 "not sharp" (73–90), and 2 more rejected at count 2. There were no BACKLIT rejects; before the change all 5/5 were BACKLIT. The saved photos scored 90.3–113 on sharpness, mostly just over the line.
+  - **Debug, front-lit:** no boost 6/6 (ratio 0.81–1.10). All 6 saved.
+  - **Release, white wall:** boosted 6/6 by the rule, with no file. 1 saved, 5 rejected. Release does not log the reason, so it is unknown; most likely sharpness, as in the debug set.
+- **Still to check:**
+  - Reasons for the Release rejects (repeat in debug if needed).
+  - A brighter room.
+  - Other phones.
+  - The 2 rejects at count 2.
+  - Debug is reinstalled on the Tecno.
+
+## 2026-12-09 · Face: spec for the real +0.5 EV boost (waiting for approval)
+
+- **Spec:** [TASK_2026-12-09_face_ae_boost_real.md](project/codex/TASK_2026-12-09_face_ae_boost_real.md). The face photo gets +0.5 EV when the last live frame shows the face darker than the background (bg/face ≥ 1.35 and face mean ≤ 125). It never rejects a photo, and all checks stay the same. The debug file can still override the value.
+- **Why this trigger:** Across all 19 test shots, the live check was READY at the shutter (face 98–116, background 148–174, ratio 1.39–1.65). Only the photo failed BACKLIT, so "live BACKLIT" cannot be the trigger.
+- **Still to check:** The user approves. Codex writes it. Then test at the white wall, in a front-lit scene (must not boost) and on Release.
+
+## 2026-12-09 · Face: test B results at the white wall — +0.5 EV helps partly, +1.0 EV makes photos soft
+
+- **Tested:** Tecno debug build, front camera, same white wall, 3 sets. Data: `build/face-ae-comp-20261209/` (logs, `pull/`, `analyze.py`, `eyes_compare.jpg`). The room is fairly dim: the base exposure was 1/25 s at ISO 1418–1592.
+
+  | Set | Photos | Saved | Main reject | Face mean / p90 | Sharp 192 | Exposure / ISO |
+  |---|---|---|---|---|---|---|
+  | 0 EV | 5 (+2 with no JPEG) | 0 | 5 BACKLIT | 104–111 / 127–134 | (not reached) | 1/25 s, 1418–1592 |
+  | +0.5 EV | 7 | **3** | 4 "not sharp" (79–86) | 122–137 / 152–177 | 79–119 | 1/20–1/25 s, 1470–1768 |
+  | +1.0 EV | 6 | 1 | 5 "not sharp" (63–73) | 144–158 / 172–175 | 63–91 | 1/20 s, 1984–2500 |
+
+- **Reading:** The boost does make the face pass the light check every time. But the camera is already at its 1/20 s limit, so the extra light comes from ISO, and the photos get softer (`eyes_compare.jpg`). This is the risk recorded in C3-2. +0.5 EV improved saves from 0/5 to 3/7; +1.0 EV is too much in this light. The switch file is removed, so the boost is off.
+- **Still to check:** The user decides the next step. A real version would apply +0.5 EV only when the live frame is backlit. No Release behaviour changed.
+
+## 2026-12-09 · Face: test build B (debug-only exposure boost) built and installed — waiting for shots
+
+- **Changed** ([TASK](project/codex/TASK_2026-12-09_face_ae_comp_test.md); backup `rollback/before-face-ae-comp-20261209/`, user approved; Codex wrote it and I reviewed every line): `Camera2Rules.aeCompSteps` plus a debug-only path in `Camera2FaceCamera`. If `files/face_ae_comp_ev.txt` holds 0–2 EV, the face photo uses that AE compensation for precapture and the still, and it resets after the photo. Logs use tag `FaceAeComp`. Release builds and the hand screen never read the file.
+- **Verified:** 600/600 unit tests pass (+1). Release and debug build. Debug is installed on the Tecno with the file removed (set 0).
+- **Still to check:** 3 sets of 5 at the white wall (0 / +0.5 / +1.0 EV), compared on light, sharpness, exposure and ISO.
+
+## 2026-12-09 · Face: option A dropped, spec written for test build B (exposure boost)
+
+- **Option A checked against old evidence:** Requiring bg/face ≥ 1.45 would let 2 Redmi 9C backlit shots pass again (bg/face 1.26 and 1.35), and those were deliberately made to fail on 11-19. A mixed rule (ratio or p90 < 130) separates the data by only 1 unit, so it is not used.
+- **Spec:** [TASK_2026-12-09_face_ae_comp_test.md](project/codex/TASK_2026-12-09_face_ae_comp_test.md). This is debug only and off by default. `files/face_ae_comp_ev.txt` sets the AE compensation for the face photo, and it only applies on the face screen. The test plan compares 0 / +0.5 / +1.0 EV on face brightness, sharpness at 192, exposure time and ISO. Known risk: on 11-25 (C3-2), a brighter face in backlight came out blurry.
+- **Still to check:** The user must approve the spec before Codex writes the code.
+
+## 2026-12-09 · Face: backlight research and options (no code changed)
+
+- **Done:** Researched how standards and vendors handle backlit selfies, and compared their approaches with the 18 BACKLIT rejects on the phone. Report: [FACE_BACKLIGHT_STUDY_2026-12-09.md](face/FACE_BACKLIGHT_STUDY_2026-12-09.md). Data: `build/face-backlit-20261209/`.
+- **Finding:** ISO 29794-5 / OFIQ judge only the face's own exposure, not "background brighter", and set no thresholds. The face numbers overlap between the window, F9 and white-wall scenes. Only the background-to-face ratio separates them: wall 1.32–1.40 vs window/F9 1.49–1.60.
+- **Still to check:** The user must choose A (add bg/face ≥ 1.45), B (exposure compensation) or C (face-only). The label sheet was only partly done.
+
+## 2026-12-09 · Face: live shots at the white wall after the 192 change — blocked by the backlight check
+
+- **Tested:** Debug build, 5 shots facing the same white wall at 12:14–12:15. Four were rejected as BACKLIT. The light check runs before sharpness, so sharpness was never reached. Their face mean was 109–114 against a wall of 152–159, with spread p90−p10 of 47–59 (<70) and p90 130–137 (<145). One shot passed the light check (spread 73) and was rejected for sharpness at 76.9 (score96 215, so the old rule also rejected it). Its eye crop looks soft. Data: `build/face-sharpness-192-20261209/live/`.
+- **Reading:** The face in these shots is evenly lit and clearly visible (`live_sample.jpg`), only a little darker than the wall, so the BACKLIT rejects look false. This is the 11-23 backlight rule, not the sharpness change. The sharpness change is still verified by the on-device replay (the 6 sharp photos from this morning now pass).
+- **Still to check:** The backlight rule (MIN_SPREAD 70 / MAX_BACKLIT_HIGHLIGHT 145) needs its own study and approval.
+
+## 2026-12-09 · Face: photo sharpness measured at 192×192, minimum 90 (user approved; Codex wrote it)
+
+- **Changed** ([TASK](project/codex/TASK_2026-12-09_face_sharpness_192.md); backup `rollback/before-face-sharpness-192-20261209/`): The captured-photo check uses the same Laplacian variance on a 192×192 sample, with a minimum of 90 instead of 96×96 ≥ 300. The live preview gate is unchanged. The debug trace logs `score96` for comparison. Codex's test called `variance(96×96 array, 192)`; I fixed it to build 192×192 arrays.
+- **Verified:** 599/599 unit tests pass; Release and debug build. `EvaluateAllDeviceTest` re-checked 230 face photos on the Tecno. The first run hung because Tecno "Hiber" froze the app in the background; bringing the app to the front fixed it. Results: `build/face-sharpness-192-20261209/eval_face.jsonl`.
+  - Labelled photos: 49/49 sharp pass (6 more than before). Blurry: 14/18 rejected. The passes are the 3 known mild ones (90.6, 94.4, 100.5) and DF30 (blur plus glare, rejected for glare in the app). This matches the offline study.
+  - Rule decision changed on 14 of 225 photos. 12 now pass: 7 labelled sharp, 3 unlabelled from 12-03 (2 s set), 1 backlit, and `bare_fringe`. 2 now fail, both labelled blurry.
+  - Measurement time is 67 ms median (165 ms max), up from about 17 ms.
+- **Still to check:** A live shot at the white wall (should now save), the 3 unlabelled 12-03 photos, a dim room, and other people and phones.
+
+## 2026-12-09 · Face: labels for the bright-room set, combined with 12-08 (66 photos)
+
+- **Result:** The user labelled 18 photos. The 6 rejected as "not sharp" (261–294) were all **sharp**, so these were false rejects from a darker face against a bright wall. Across all 66 labelled photos, the current ≥300 rule makes 10 errors: 6 sharp rejected and 4 blurry passed. The same formula at 192×192 with a cut at 90–94 makes 3 errors (0–1 sharp rejected, 2–3 mild blur passed). The 105 cut suggested on 12-08 would have rejected 9 sharp, so it is dropped. Report: [addendum](face/FACE_SHARPNESS_LIGHT_STUDY_2026-12-09_addendum.md).
+- **Still to check:** There is no dim-room set yet. No code changed; a change waits for the user's approval.
+
+## 2026-12-09 · Face: bright-room set — darker face against a bright wall fails the sharpness check
+
+- **Tested:** Debug build on the Tecno, front camera, room lights on, with a user clip. 9 saved and 12 rejected: 9 "not sharp", 2 backlit, and 1 "capture failed" at 0.4 s with no photo. Data: `build/face-sharpness-light-20261208/bright/`.
+- **Finding:** The first 5 "not sharp" rejects (10:41–10:42) scored 261–291. Their face brightness was 100–107 against a background of 141–144, because a white wall was behind the user. Saved shots had faces at 111–134. On the clip, the wall behind is bright at the angles that would not shoot. The 2 backlit rejects show the same scene. The camera exposes for the bright wall, the face gets darker, and the score drops just under 300. lap192 also ranges 94–108 for these, overlapping the saved shots (97–150).
+- **Still to check:** The user should label the 18 photos at `label_bright.html` (port 8766) to confirm whether the rejected ones were really sharp.
+
+## 2026-12-08 · Palm: dim-light shots, 4 slightly-shaken blurry palms were saved
+
+- **Tested:** Debug build (same code as 79beca8) on the Tecno, back camera, dim room. The face set was planned, but the user shot palms: 12 saved, 6 rejected (5 "edge clear 1/4 fingers", 1 side unclear). Data: `build/face-sharpness-light-20261208/dim/`.
+- **Finding:** The user marked 4 saved shots as shaken and blurry: 18:51:11, 18:51:50, 18:53:08 and 18:53:44. All 4 passed with exactly 3 of 4 clear fingers (the minimum is 3) and edge widths of 4–5. The 8 other saved shots had 4/4. Requiring 4/4 is not a fix: in DATA_FIRST 8 of 28 good palms passed with 3/4.
+- **Still to check:** Light-independent palm and face blur needs a measure that does not depend on edge counts. The dim face set has not been shot yet.
+
+## 2026-12-08 · Face: offline study of light-independent sharpness
+
+- **Done:** Measured 13 sharpness variants on 50 labelled app photos (35 sharp, 15 blurry; DATA_FIRST 12-04 + 11-30 set) in the browser. This was offline only; no app code changed. The page reproduces the app score exactly. Report: [FACE_SHARPNESS_LIGHT_STUDY_2026-12-08.md](face/FACE_SHARPNESS_LIGHT_STUDY_2026-12-08.md). Data: `build/face-sharpness-light-20261208/`.
+- **Result:** The current score rises with face brightness (corr. 0.61). Normalising by contrast or brightness did not help. The same formula sampled at 192×192 separated best: at about 105 it caught all 15 blurry, including 305/347, and lost 1 sharp (DF16, "blurry but still clear"). The margin is about 10%.
+- **Still to check:** There are no dim-light photos, so light independence is not proven. Before any change, it needs a new validation shoot (dim and normal light, sharp and mildly blurred).
+
+## 2026-12-08 · Face: research on max head yaw/pitch used by standards and vendors
+
+- **Done:** Desk research only; no code changed. The app currently allows 25° on each axis. Passport/ICAO photos use ±5°/±5°/±8°. The draft relaxed ISO profile allows up to 15°/15°/20°. VisionLabs LUNA ID defaults to 25° and recommends 15°. AWS allows up to 45°. Report: `docs/face/FACE_POSE_LIMITS_RESEARCH_2026-12-08.md`.
+- **Still to check:** P'Off needs to choose a level, which depends on what the receiving service uses. If he picks 15°, test how often normal users fail on the Tecno before changing it.
+
 ## 2026-12-08 · Hand: Release flat-palm check after the tilt-message fix
 
 - **Tested:** Release build on the Tecno with the back camera. 3 of 3 flat palms were saved. Tilt read 15–22° and size 0.55–0.92 against a 0.50 minimum. Logs: `build/hand-tilt-guidance-20261208/release_flat_logcat.txt`.

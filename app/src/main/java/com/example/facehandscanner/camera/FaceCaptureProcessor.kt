@@ -284,8 +284,8 @@ internal class FaceCaptureProcessor : AutoCloseable {
             }
             requireQuality(light==FaceLightingStatus.READY,"light",light.message+" แล้วถ่ายใหม่")
             val pixels = FaceBitmapPixels(image)
-            val sharpness=trace.timed("face.sharpness_measure") { FacePixelSampling.sharpness(pixels,b) }
-            trace?.event("jpeg_sharpness") { "score=$sharpness min=${FaceImageQuality.MIN_PHOTO_LAPLACIAN_VARIANCE} sampleSize=${FaceImageQuality.SIZE} face=$b" }
+            val sharpness=trace.timed("face.sharpness_measure") { FacePixelSampling.sharpness(pixels,b,FaceImageQuality.PHOTO_SIZE) }
+            trace?.event("jpeg_sharpness") { "score=$sharpness min=${FaceImageQuality.MIN_PHOTO_LAPLACIAN_VARIANCE} sampleSize=${FaceImageQuality.PHOTO_SIZE} score96=${FacePixelSampling.sharpness(pixels,b)} face=$b" }
             requireQuality(FaceImageQuality.isSharpPhoto(sharpness),"sharpness",
                 "ภาพใบหน้ายังไม่ชัด กรุณาค้างนิ่งขณะถ่ายแล้วถ่ายใหม่")
             permit.requireActive()

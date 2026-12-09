@@ -130,6 +130,9 @@ class FacePreparationTest {
     }
     @Test fun flatAndInvalidImagesFailSharpness() {
         assertFalse(FaceImageQuality.isSharp(FaceImageQuality.variance(FloatArray(96 * 96) { 120f })))
+        assertTrue(checkNotNull(FaceImageQuality.variance(FloatArray(192 * 192) { 120f }, 192)) <= FaceImageQuality.MIN_LAPLACIAN_VARIANCE)
+        assertNull(FaceImageQuality.variance(FloatArray(96 * 96) { 120f }, 192))
+        assertNull(FaceImageQuality.variance(FloatArray(4), 2))
         assertNull(FaceImageQuality.variance(FloatArray(4)))
         assertNull(FaceImageQuality.variance(FloatArray(96 * 96) { Float.NaN }))
         assertFalse(FaceImageQuality.isSharp(null))
@@ -138,20 +141,18 @@ class FacePreparationTest {
         assertFalse(FaceImageQuality.isSharpPhoto(Float.NaN))
     }
     @Test fun capturedPhotoNeedsMoreDetailThanThePreviewGate() {
-        // Scores measured 2026-11-10: weakest saved face 427, Gaussian σ1 412, σ2 174, σ4 56.
-        assertTrue(FaceImageQuality.isSharpPhoto(427f))
-        assertTrue(FaceImageQuality.isSharpPhoto(412f))
-        assertFalse(FaceImageQuality.isSharpPhoto(174f))
-        assertFalse(FaceImageQuality.isSharpPhoto(56f))
-        // Threshold evidence 2026-11-30.
-        assertFalse(FaceImageQuality.isSharpPhoto(295f))
-        assertFalse(FaceImageQuality.isSharpPhoto(299.9f))
-        assertTrue(FaceImageQuality.isSharpPhoto(300f))
-        assertTrue(FaceImageQuality.isSharpPhoto(354f))
+        assertTrue(FaceImageQuality.isSharpPhoto(94f))
+        assertTrue(FaceImageQuality.isSharpPhoto(97f))
+        assertTrue(FaceImageQuality.isSharpPhoto(108f))
+        assertTrue(FaceImageQuality.isSharpPhoto(90f))
+        assertFalse(FaceImageQuality.isSharpPhoto(89.9f))
+        assertFalse(FaceImageQuality.isSharpPhoto(46f))
+        assertFalse(FaceImageQuality.isSharpPhoto(70f))
         assertTrue(FaceImageQuality.isSharp(56f))
+        assertEquals(192, FaceImageQuality.PHOTO_SIZE)
+        assertEquals(96, FaceImageQuality.SIZE)
     }
-    @Test fun blurReducesDetailOnFixedSizeImage() {
-        val n = FaceImageQuality.SIZE
+    private fun checkerAndBlurred(n: Int): Pair<FloatArray, FloatArray> {
         val sharp = FloatArray(n * n) { i -> if ((i / n / 6 + i % n / 6) % 2 == 0) 40f else 210f }
         var blurred = sharp.copyOf()
         repeat(12) {
@@ -163,7 +164,15 @@ class FacePreparationTest {
                 sum / 9f
             }
         }
+        return sharp to blurred
+    }
+    @Test fun blurReducesDetailOnFixedSizeImage() {
+        val (sharp, blurred) = checkerAndBlurred(FaceImageQuality.SIZE)
         assertTrue(FaceImageQuality.isSharp(FaceImageQuality.variance(sharp)))
         assertTrue(checkNotNull(FaceImageQuality.variance(blurred)) < checkNotNull(FaceImageQuality.variance(sharp)) / 10f)
+        val n = FaceImageQuality.PHOTO_SIZE
+        val (sharp192, blurred192) = checkerAndBlurred(n)
+        assertTrue(FaceImageQuality.isSharpPhoto(FaceImageQuality.variance(sharp192, n)))
+        assertTrue(checkNotNull(FaceImageQuality.variance(blurred192, n)) < checkNotNull(FaceImageQuality.variance(sharp192, n)) / 10f)
     }
 }
