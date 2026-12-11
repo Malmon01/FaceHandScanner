@@ -12,6 +12,12 @@ internal object HandCaptureFailureExplanation {
                 "ระบบวัดมุมได้ %.1f° เกินเกณฑ์ %.0f° กรุณาหันฝ่ามือตรงเข้ากล้อง",
                 tilt,HandPalmAngleRules.MAX_TILT_DEGREES)
         }
+        if (v.status == HandCaptureStatus.HAND_ROTATED) {
+            val roll = HandRollRules.rollDegrees(v.frame.handPoints.singleOrNull() ?: emptyList())
+            if (roll != null) return prefix + String.format(Locale.US,
+                "ระบบวัดมือหมุนได้ %.0f° เกินเกณฑ์ %.0f° กรุณาหมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน",
+                kotlin.math.abs(roll), HandRollRules.MAX_ROLL_DEGREES)
+        }
         val detail=v.qualityDetail.orEmpty()
         if (v.status == HandCaptureStatus.QUALITY_UNCERTAIN) {
             val clear=Regex("นิ้วผ่าน=(\\d+)").find(detail)?.groupValues?.get(1)

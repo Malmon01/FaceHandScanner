@@ -7,6 +7,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Camera2RulesTest {
+    @Test fun photoFpsRangeAcceptsOnlyListedValidRanges() {
+        val available = listOf(12 to 30, 15 to 30, 25 to 30, 30 to 30)
+        assertEquals(25 to 30, Camera2Rules.photoFpsRange("25,30", available))
+        assertEquals(30 to 30, Camera2Rules.photoFpsRange(" 30,30 \n", available))
+        listOf("24,30", "30,25", "0,30", "abc", "30", "", null, "25,30,1").forEach {
+            assertNull(Camera2Rules.photoFpsRange(it, available))
+        }
+    }
+
+    @Test fun facePhotoFpsRangeSelects24Or25Minimum() {
+        assertEquals(24 to 24, Camera2Rules.facePhotoFpsRange(listOf(15 to 15, 15 to 20, 20 to 20, 24 to 24, 12 to 30, 15 to 30, 30 to 30)))
+        assertEquals(24 to 30, Camera2Rules.facePhotoFpsRange(listOf(24 to 24, 24 to 30, 30 to 30)))
+        assertEquals(24 to 30, Camera2Rules.facePhotoFpsRange(listOf(25 to 30, 24 to 30)))
+        assertNull(Camera2Rules.facePhotoFpsRange(listOf(15 to 30, 30 to 30)))
+        assertNull(Camera2Rules.facePhotoFpsRange(emptyList()))
+        assertNull(Camera2Rules.facePhotoFpsRange(listOf(24 to 20)))
+    }
+
     @Test fun aeCompensationEvMapsToClampedSteps() {
         assertEquals(3, Camera2Rules.aeCompSteps(.5f, 1, 6, -12, 12))
         assertEquals(3, Camera2Rules.aeCompSteps(1f, 1, 3, -12, 12))

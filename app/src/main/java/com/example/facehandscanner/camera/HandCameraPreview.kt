@@ -1169,9 +1169,12 @@ fun HandCameraPreview(
                 val tiltDegrees = result.palmTiltDegrees.singleOrNull()
                 val tiltFirst = tiltGuidance.update(result.handCount, result.error, tiltDegrees)
                 if (com.example.facehandscanner.BuildConfig.DEBUG && tiltFirst != lastTiltFirst) {
-                    Log.i("HandTiltGuidance", "tilt=$tiltDegrees tiltFirst=$tiltFirst")
+                    val pose = result.handPoses.singleOrNull()
+                    val cupOrTilt = pose != HandPose.OPEN
+                    Log.i("HandTiltGuidance", "tilt=$tiltDegrees tiltFirst=$tiltFirst pose=$pose cupOrTilt=$cupOrTilt")
                 }
                 lastTiltFirst = tiltFirst
+                val tiltFirstMessage = HandTiltMessage.forTiltFirst(result.handPoses.singleOrNull(), angleCorrection)
                 val fingerCorrection = "กางนิ้วทั้งห้าตามธรรมชาติ รวมถึงนิ้วโป้ง ให้เห็นฝ่ามือชัด"
                 val needsFingerCorrection = !result.error && result.handCount == 1 &&
                     (result.handPoses.singleOrNull() == HandPose.CLOSED ||
@@ -1182,7 +1185,8 @@ fun HandCameraPreview(
                     // must preempt reading-time pacing, including while awaiting post-AF input.
                     focusPermission.reset()
                     pendingCaptureAfterSnap = false
-                    showGuidance(if (tiltFirst) angleCorrection else fingerCorrection, paced = false)
+                    showGuidance(if (handQuality == HandCaptureStatus.HAND_ROTATED) handQuality.message
+                        else if (tiltFirst) tiltFirstMessage else fingerCorrection, paced = false)
                 }
 
                 latestEligibleFrame = if (
@@ -1205,7 +1209,8 @@ fun HandCameraPreview(
                         pendingCaptureAfterSnap = false
                         resetHandHold()
                         val correction = when {
-                            tiltFirst -> angleCorrection
+                            handQuality == HandCaptureStatus.HAND_ROTATED -> HandCaptureStatus.HAND_ROTATED.message
+                            tiltFirst -> tiltFirstMessage
                             needsFingerCorrection -> fingerCorrection
                             result.handCount == 0 -> "ยกฝ่ามือเข้ากรอบ"
                             result.handCount > 1 -> "ใช้มือเพียงข้างเดียว"
@@ -1251,8 +1256,9 @@ fun HandCameraPreview(
                 }
 
                 val message = when {
+                    handQuality == HandCaptureStatus.HAND_ROTATED -> HandCaptureStatus.HAND_ROTATED.message
                     // 2026-12-08: tiltFirst needs one valid hand, so it only moves above the finger message.
-                    tiltFirst -> angleCorrection
+                    tiltFirst -> tiltFirstMessage
                     needsFingerCorrection -> fingerCorrection
                     stableResult.error ->
                         "ตรวจมือไม่สำเร็จ กรุณาจัดมือใหม่"

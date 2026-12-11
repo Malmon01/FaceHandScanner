@@ -7,6 +7,22 @@ import kotlin.math.roundToInt
  * Android classes so they can be unit-tested.
  */
 internal object Camera2Rules {
+    /** 2026-12-09 test A: parse "min,max" fps; null unless valid and listed by the camera. */
+    fun photoFpsRange(text: String?, available: List<Pair<Int, Int>>): Pair<Int, Int>? {
+        val parts = text?.trim()?.split(',') ?: return null
+        if (parts.size != 2) return null
+        val min = parts[0].trim().toIntOrNull() ?: return null
+        val max = parts[1].trim().toIntOrNull() ?: return null
+        if (min < 1 || min > max) return null
+        return (min to max).takeIf { it in available }
+    }
+
+    /** 2026-12-09 option A (user approved): choose a listed range with a 24 or 25 fps lower bound. */
+    fun facePhotoFpsRange(available: List<Pair<Int, Int>>): Pair<Int, Int>? = available
+        .filter { (min, max) -> min in 24..25 && min <= max }
+        .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first })
+        .firstOrNull()
+
     /** 2026-12-09 test B: EV -> AE compensation steps, clamped to the camera range. 0 for invalid input or ev <= 0. */
     fun aeCompSteps(ev: Float, stepNumerator: Int, stepDenominator: Int, min: Int, max: Int): Int {
         if (!ev.isFinite() || ev <= 0f || stepNumerator <= 0 || stepDenominator <= 0 || min > max) return 0

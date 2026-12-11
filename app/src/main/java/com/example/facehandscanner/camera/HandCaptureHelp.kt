@@ -3,6 +3,8 @@ package com.example.facehandscanner.camera
 /** Actions for the failed photo, never an alternative acceptance decision. */
 internal object HandCaptureHelp {
     fun forReason(reason: String): String = when {
+        reason.contains("ปลายนิ้วชี้ขึ้น") ->
+            "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน ข้อมืออยู่ด้านล่างของกรอบ ไม่ตะแคงหรือกลับหัวมือ"
         reason.contains("ข้างมือ") ->
             "หันฝ่ามือเข้ากล้อง ให้เห็นนิ้วโป้งและนิ้วทั้งห้าชัดเจน เพื่อให้แยกมือซ้ายหรือขวาได้ ไม่ต้องยกอีกข้างมาพร้อมกัน"
         reason.contains("มืด") || reason.contains("ตรวจแสง") ->

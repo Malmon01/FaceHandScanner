@@ -81,6 +81,17 @@ private fun logHandTiltStudy(
     )
 }
 
+private fun logHandRoll(mode: String, frame: HandFrameResult) {
+    if (com.example.facehandscanner.BuildConfig.DEBUG) runCatching {
+        frame.handPoints.forEachIndexed { index, points ->
+            val roll = HandRollRules.rollDegrees(points)
+            val rollText = roll?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.1f", it) } ?: "na"
+            val pose = frame.handPoses.getOrNull(index) ?: HandPose.UNKNOWN
+            Log.i("HandRoll", "mode=$mode hand=$index roll=$rollText pose=$pose")
+        }
+    }
+}
+
 data class HandFrameResult(
     val handCount: Int,
     val error: Boolean = false,
@@ -449,6 +460,8 @@ class HandFrameAnalyzer(
                 imageWidth = bitmap.width,
                 imageHeight = bitmap.height
             )
+
+            logHandRoll("verify", frame)
 
             Log.i(
                 "HandCapture",
@@ -1208,8 +1221,7 @@ class HandFrameAnalyzer(
             }
 
             core.captureDiagnostics?.previewDecision(requestedAtMs, sides, poses, facings)
-            publish(
-                HandFrameResult(
+            val frame = HandFrameResult(
                     handCount = landmarks.size,
                     analysisStartedAtMs = requestedAtMs,
                     handSides = sides,
@@ -1239,7 +1251,8 @@ class HandFrameAnalyzer(
                     imageHeight = viewHeight,
                     viewSpace = true
                 )
-            )
+            logHandRoll("live", frame)
+            publish(frame)
         } catch (error: Exception) {
             Log.e(
                 "HandSnap",

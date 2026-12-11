@@ -13,6 +13,8 @@ enum class HandCaptureStatus(val message: String) {
         "มือเล็กเกินไป กรุณาขยับมือเข้าใกล้กล้อง"
     ),
 
+    HAND_ROTATED("หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน"),
+
     UNKNOWN_SIDE(
         "ยังแยกข้างมือไม่ได้ กรุณาหันฝ่ามือให้ชัดเจน"
     ),
@@ -109,6 +111,12 @@ object HandCaptureRules {
 
         if (handWidth <= 0f || handHeight <= 0f) {
             return HandCaptureStatus.ERROR
+        }
+
+        val roll = HandRollRules.rollDegrees(points)
+            ?: return HandCaptureStatus.ERROR
+        if (kotlin.math.abs(roll) > HandRollRules.MAX_ROLL_DEGREES) {
+            return HandCaptureStatus.HAND_ROTATED
         }
 
         // 2026-11-26 (user approved): a live preview snapshot (viewSpace) is compared with the view WIDTH, which is the

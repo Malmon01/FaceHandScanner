@@ -9,6 +9,29 @@ class HandCaptureFailureExplanationTest {
         val text=HandCaptureFailureExplanation.describe(v,"JPEG ภาพมือ")
         assertTrue(text.startsWith("JPEG ภาพมือ:")); assertTrue(text.contains("31.5")); assertTrue(text.contains("30"))
     }
+    @Test fun rotatedHandExplanationIncludesMeasuredRollAndHelpIsSpecific() {
+        val points = PalmCaptureFixture.points().map { point ->
+            android.graphics.PointF().apply { x = point.x; y = point.y }
+        }
+        val wrist = points[0]
+        val sourceRoll = HandRollRules.rollDegrees(points)!!
+        val radians = Math.toRadians(60.0 - sourceRoll)
+        val rotated = points.map { point ->
+            val x = point.x - wrist.x
+            val y = point.y - wrist.y
+            android.graphics.PointF().apply {
+                this.x = wrist.x + (kotlin.math.cos(radians) * x - kotlin.math.sin(radians) * y).toFloat()
+                this.y = wrist.y + (kotlin.math.sin(radians) * x + kotlin.math.cos(radians) * y).toFloat()
+            }
+        }
+        val verification = HandCaptureVerification(
+            HandFrameResult(1, handPoints = listOf(rotated)), HandCaptureStatus.HAND_ROTATED
+        )
+        val text = HandCaptureFailureExplanation.describe(verification, "JPEG ภาพมือ")
+        assertTrue(text.startsWith("JPEG ภาพมือ:"))
+        assertTrue(text.contains("60°"))
+        assertTrue(HandCaptureHelp.forReason(text).contains("ข้อมืออยู่ด้านล่าง"))
+    }
     @Test fun uncertainEdgesAreExplainedAsMeasurementsNotConfirmedBlur() {
         val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.QUALITY_UNCERTAIN,
             qualityDetail="วิธี=edge_recovery_v1 | นิ้วผ่าน=2, นิ้วรายละเอียดต่ำ=0 | วัดได้=4/4")

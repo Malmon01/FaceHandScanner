@@ -73,6 +73,10 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
     /** C6: AE target fps range for preview and photo (hand FIXED_30 profile); ignored if the camera does not list it. */
     var fixedFps: android.util.Range<Int>? = null
     private var appliedFps: android.util.Range<Int>? = null
+    private var originalPreviewFps: android.util.Range<Int>? = null
+    private var photoFps: android.util.Range<Int>? = null
+    private var availablePhotoFpsRanges: List<Pair<Int, Int>> = emptyList()
+    private var facePhotoFpsDefaultLogged = false
     var hasFlash = false; private set
     @Volatile var torchOn = false; private set
     /** C6: true once the current session delivered a preview frame (the hand screen's "ready" signal). */
@@ -218,6 +222,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
         // ready + lifecycle replay); a second open evicted the first and analysis never started. Ignore it.
         if (device != null || opening) { Log.i(TAG, "event=open_ignored already=${if (device != null) "open" else "opening"}"); return }
         opening = true
+        facePhotoFpsDefaultLogged = false
         val openedAfterClose = closeCount
         val id = choose(front) ?: run { onStatus(if (front) "ไม่พบกล้องหน้า" else "ไม่พบกล้องหลัง"); return }
         facingFront = front
@@ -238,7 +243,12 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
             ?.getOutputSizes(ImageFormat.YUV_420_888)?.map { it.width to it.height }.orEmpty()
         val analysisSize = if (withAnalysis) Camera2Rules.previewSize(yuv, maxLong = 640) else null
         hasFlash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        appliedFps = fixedFps?.takeIf { want -> c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.contains(want) == true }
+        val cameraFpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
+        availablePhotoFpsRanges = cameraFpsRanges.map { it.lower to it.upper }
+        if (withAnalysis) {
+            Log.i("FacePhotoFps", "event=ranges list=$availablePhotoFpsRanges")
+        }
+        appliedFps = fixedFps?.takeIf { want -> cameraFpsRanges.contains(want) }
         Log.i(TAG, "event=hand_config withAnalysis=$withAnalysis previewMaxLong=$previewMaxLong hasFlash=$hasFlash fixedFps=$fixedFps applied=$appliedFps")
         analysisRotation = Camera2Rules.analysisRotation(c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: if (front) 270 else 90, 0, front)
         photoRotation = analysisRotation
@@ -354,6 +364,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                         if (torchOn && hasFlash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                     }
                     previewBuilder = builder
+                    originalPreviewFps = builder.get(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE)
                     defaultAeRegions = builder.get(CaptureRequest.CONTROL_AE_REGIONS)
                     defaultAfRegions = builder.get(CaptureRequest.CONTROL_AF_REGIONS)
                     val request = builder.build()
@@ -572,6 +583,41 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
             aeCompSteps = 0
             Log.w("FaceAeComp", "event=failed", error)
         }
+        if (withAnalysis) {
+            try {
+                val file = File(context.filesDir, "face_photo_fps.txt")
+                val debugOverride = BuildConfig.DEBUG && file.exists()
+                var source = "rule"
+                val fps = if (debugOverride) {
+                    val text = file.readText().trim()
+                    source = "debug_file"
+                    if (text.equals("default", ignoreCase = true)) {
+                        Log.i("FacePhotoFps", "event=off source=debug_file")
+                        null
+                    } else {
+                        Camera2Rules.photoFpsRange(text, availablePhotoFpsRanges).also { parsed ->
+                            if (parsed == null) Log.i("FacePhotoFps", "event=off reason=invalid_or_unlisted value=$text")
+                        }
+                    }
+                } else {
+                    Camera2Rules.facePhotoFpsRange(availablePhotoFpsRanges).also { parsed ->
+                        if (parsed == null && !facePhotoFpsDefaultLogged) {
+                            Log.i("FacePhotoFps", "event=default reason=no_24_range")
+                            facePhotoFpsDefaultLogged = true
+                        }
+                    }
+                }
+                if (fps != null) {
+                    val range = android.util.Range(fps.first, fps.second)
+                    b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
+                    cs.setRepeatingRequest(b.build(), repeating, handler)
+                    photoFps = range
+                    Log.i("FacePhotoFps", "event=applied range=${fps.first},${fps.second} source=$source")
+                }
+            } catch (error: Exception) {
+                Log.w("FacePhotoFps", "event=failed", error)
+            }
+        }
         if (!precaptureAllowed && !hasAutoFocus) { captureStill(); return }
         try {
             if (precaptureAllowed) b.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_START)
@@ -646,6 +692,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 set(CaptureRequest.JPEG_ORIENTATION, 0)
                 appliedFps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                photoFps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                 if (torchOn && hasFlash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                 if (aeCompSteps > 0) set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeCompSteps)
                 photoRegion?.let { region ->
@@ -698,6 +745,16 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
         jpegTimeout?.let { handler?.removeCallbacks(it) }
         precaptureTimeout = null; jpegTimeout = null
         photoCallback = null; photoState = PhotoState.IDLE
+        if (photoFps != null) {
+            runCatching {
+                previewBuilder?.let { b ->
+                    b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, appliedFps ?: originalPreviewFps)
+                    session?.setRepeatingRequest(b.build(), repeating, handler)
+                }
+            }
+            photoFps = null
+            Log.i("FacePhotoFps", "event=cleared")
+        }
         if (aeCompSteps > 0) {
             runCatching {
                 previewBuilder?.let { b ->

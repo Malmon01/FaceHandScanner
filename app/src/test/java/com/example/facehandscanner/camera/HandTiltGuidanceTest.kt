@@ -6,6 +6,21 @@ import org.junit.Test
 
 class HandTiltGuidanceTest {
     @Test
+    fun tiltFirstMessageUsesAngleCorrectionOnlyForOpenPose() {
+        val angleCorrection = "angle correction"
+
+        assertTrue(HandTiltMessage.forTiltFirst(HandPose.OPEN, angleCorrection) == angleCorrection)
+        assertTrue(HandTiltMessage.forTiltFirst(HandPose.UNKNOWN, angleCorrection) == HandTiltMessage.CUP_OR_TILT_MESSAGE)
+        assertTrue(HandTiltMessage.forTiltFirst(HandPose.CLOSED, angleCorrection) == HandTiltMessage.CUP_OR_TILT_MESSAGE)
+        assertTrue(HandTiltMessage.forTiltFirst(null, angleCorrection) == HandTiltMessage.CUP_OR_TILT_MESSAGE)
+    }
+
+    @Test
+    fun cupOrTiltMessageHasExactThaiText() {
+        assertTrue(HandTiltMessage.CUP_OR_TILT_MESSAGE == "แบมือให้ตรง ไม่งุ้มมือ กางนิ้วทั้งห้า แล้วหันฝ่ามือตรงเข้ากล้อง")
+    }
+
+    @Test
     fun activatesAfterThreeConsecutiveOverLimitFramesAndResetsBelowLimit() {
         val guidance = HandTiltGuidance()
 

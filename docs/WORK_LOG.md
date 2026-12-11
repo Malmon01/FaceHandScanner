@@ -1,3 +1,201 @@
+## 2026-12-11 · Palm: retest after moving the roll check — turned hands now get the turn message
+
+- **Evidence:** `build/palm-roll-order-20261211/` (`clip_after.mp4` 1:26, `logcat.txt`).
+- **Normal palm:** 4/4 shots passed. Live |roll| was 1–15°.
+- **~60° turn:** 13:04:21–13:04:39, |roll| 45–67°. The status was `HAND_ROTATED` in every frame except one size frame at entry. The message stayed "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน" (one brief finger-message flicker at 13:04:21). No photo was taken. On the first gate build, this window was `HAND_TOO_SMALL` 55/55.
+- **Fingers down:** 13:04:41–13:04:50, |roll| 134–171°. `HAND_ROTATED` throughout, same message, no photo.
+- **Still to do:** commit the fps cap, the cup message and the roll gate (needs OK). Release check not run.
+
+## 2026-12-11 · Palm: roll check moved before the size check (approved)
+
+- **Change:** spec step 2b. In `HandCaptureRules.assessInternal` the roll block now runs before the size block, so a turned hand that also looks small gets "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน" first. Gates and limits are unchanged. Added a new test: a small 90° hand gives HAND_ROTATED, and a small upright hand gives HAND_TOO_SMALL. Written by Codex, reviewed by Claude. Backup: `rollback/before-palm-roll-order-20261211/`.
+- **Verified:** unit tests 622/622 pass; release compile, debug and release builds OK. Installed on the Tecno.
+- **Still to check:** phone retest — a ~60° turned hand shows the turn message, and normal shots still pass 3/3.
+
+## 2026-12-11 · Palm: roll gate phone test — blocks turned hands, but "too small" often hides the turn message
+
+- **Evidence:** `build/palm-roll-gate-20261211/` (`clip_after.mp4` 2:40, `after_logcat.txt`, `strip.jpg`). Before clip: `build/palm-roll-20261211/clip.mp4`.
+- **Normal palm:** 4/4 shots passed. Photo |roll| was 4–14°.
+- **Turned hands:** no photo was taken in any turned window (12:37:35–54 at 70–166°, 12:38:35–50 at ~60–65°, 12:39:00–06 at ~160°). Before the fix, a ~65° hand passed.
+- **Problem:** the live message often showed something other than "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน".
+  - The size check runs before the roll check. A turned hand measured a span of 0.43 (normal 0.61, minimum 0.50), so the status was `HAND_TOO_SMALL` (71/102 frames in the first window and 55/55 in the 60° window).
+  - The screen then showed "มือเล็กเกินไป…", the tilt or cup message, or the finger message.
+  - The rotated message showed only when the hand was big enough (44 frames).
+- **Proposed fix (needs approval):** move the roll check above the size check in `HandCaptureRules.assessInternal`, so a turned hand always gets the turn message first. Fixing the turn also restores the span.
+- **No code changed after the test.**
+
+## 2026-12-11 · Palm: roll step 2 built — block and guide when fingers point >45° from up (approved)
+
+- **Change:** [TASK_2026-12-11_palm_fingers_up.md](project/codex/TASK_2026-12-11_palm_fingers_up.md) step 2 plus amendments, written by Codex and reviewed line by line by Claude.
+  - New status `HAND_ROTATED` "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน", checked after the size check and before the side check. It applies to the live, pre-shutter and photo checks.
+  - The live message ranks it first.
+  - The photo failure text shows the measured roll, with specific help text.
+  - Claude removed one invalid unused import (`org.junit.AssertNotEquals`) from Codex's test.
+  - Backup: `rollback/before-palm-roll-gate-20261211/`.
+- **Verified:** unit tests 621/621 pass, including the new `HandCaptureRulesRollTest` (0/30/45 pass, 50/90/180 rotated, rotated ranks above unknown side). Release compile, debug and release builds OK. The debug build is installed on the Tecno.
+- **Still to check:** phone test — normal 3/3, ~60°, sideways and fingers down all blocked with the new message — plus the "after" clip.
+
+## 2026-12-11 · Palm: roll step 1 data — normal hands stay within ±15°, so keep the 45° limit
+
+- **Evidence:** `build/palm-roll-20261211/` (`logcat.txt`, `clip.mp4` 3:36).
+- **Normal straight palm:** 6 shots, all passed. Live |roll| was 2–15° (one 28° frame while the hand entered). The photo check read 5–13°.
+  - The photo roll has the opposite sign to live because live is mirrored, but |roll| agrees within about 3°. The rule uses abs, so this is safe.
+- **Turned hands:**
+  - ±30°: passed (photo 27–31°).
+  - About 65°: **passed** (11:36:54, photo 64–67°).
+  - Sideways (98°) and about 130–150°: photo rejected as `UNKNOWN_SIDE` ("ยังแยกข้างมือไม่ได้"), which is the wrong reason.
+  - Fingers down (about 150°): rejected as `POSE_UNCERTAIN`.
+  - 12-11 10:13 down-left: passed.
+- **Decision per spec:** normal max is 15° (≤25°), so step 2 keeps `MAX_ROLL_DEGREES = 45`.
+- **Still to do:** step 2 approval. This clip serves as the "before" clip.
+
+## 2026-12-11 · Palm: roll step 1 built — debug `HandRoll` log (approved)
+
+- **Change:** new `HandRollRules.kt` (wrist→middle-base angle from screen-up). `HandFrameAnalyzer.kt` logs `HandRoll mode=live|verify roll= pose=` in debug builds only. New `HandRollRulesTest`. Written by Codex and reviewed by Claude. No behaviour change. Backup: `rollback/before-palm-roll-log-20261211/`.
+- **Verified:** unit tests 617/617 pass; release compile, debug and release builds OK. Installed on the Tecno.
+- **Still to check:** phone data — 5 normal shots, ±30°, sideways, fingers down — to set the step 2 limit.
+
+## 2026-12-11 · Palm: spec A written — fingers must point up (2 steps)
+
+- **Spec:** [TASK_2026-12-11_palm_fingers_up.md](project/codex/TASK_2026-12-11_palm_fingers_up.md).
+  - **Step 1:** add `HandRollRules` (wrist→middle-base angle from screen-up) with a debug-only `HandRoll` log, then measure normal shots.
+  - **Step 2:** add the `HAND_ROTATED` gate at |roll| > 45° (or the measured normal max + 15°) with the message "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน".
+- **Still to do:** approval of step 1. Record the "before" clip of a fingers-down hand passing.
+
+## 2026-12-11 · Palm: upside-down hand study — no direction rule exists (study only)
+
+- **Code:** nothing checks which way the fingers point.
+  - `HandCropGeometry` is written to work under any rotation ("works for either hand, mirror and rotation").
+  - Placement uses landmarks only, and pose and tilt do not depend on rotation.
+  - The saved palm crop is not turned upright, so the 12-11 10:13:01 photo was saved with the fingers pointing down.
+- **Docs:** no requirement on hand direction was found (grep in `docs/`).
+- **Data gap:** landmarks are not logged, so the normal roll range of straight shots is unknown.
+- **Options:**
+  - (A) Block and guide when the fingers point more than ±45° away from up (wrist→middle-base vector vs screen up). Message: "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน". Log the roll on debug builds first to confirm normal hands sit well inside.
+  - (B) Accept any direction and rotate the saved palm upright.
+  - (C) Leave as is.
+- **No code changed.**
+
+## 2026-12-11 · Palm: tilt study for the "tilted hand passed" shot — it was in-plane rotation, not palm tilt
+
+- **Evidence:** `build/palm-cup-message-20261210/frames/tilt_pair.jpg` (clip 0:44 live, 0:53 saved palm) and `after_logcat.txt`.
+- **What happened:** the palm still faced the camera, with the fingers pointing down-left (in-plane turn). The live tilt read 7–12° at the shutter (10:12:58–59) and 11–29° before it. The saved palm photo is upside-down but sharp, so the tilt gate did what it is meant to do.
+- **Known limit (unchanged):** this study does not show any new under-reading. From the 11-30 gravity rig (`build/tilt-study-20261130`), real 30–35° is caught about half the time, 35–40° about 3/4, and 40–50° about 90%. 12-08 also saw ~40° read as 29–36°. A better estimator still needs 3–5 people's data (decision 11-30).
+- **New question:** a palm with the fingers pointing down passes. No rule covers hand direction yet.
+- **No code changed.**
+
+## 2026-12-11 · Palm: phone test of the "cupped or tilted" message — works for a cupped hand
+
+- **Evidence:** `build/palm-cup-message-20261210/` (`clip_after.mp4`, `after_logcat.txt`, `frames/strip.jpg`). Before clip: `build/palm-cupped-20261210/clip_before.mp4`.
+- **Cupped hand:** about 10:12:20–10:12:35, clip about 0:24. The new message "แบมือให้ตรง ไม่งุ้มมือ…" shows every time tilt-first fires (pose UNKNOWN, tilt 32–37°). No shot was taken. Before the fix the app showed "หมุนขอบฝ่ามือ…".
+- **Open hand tilted:** clip about 0:32–0:48. Live tilt measured 11–29°, under 30°, so no direction message appeared. The tilted hand was then shot and passed at 10:13:01. The "open + tilted" branch was not exercised. The gate did not change, so this is not a regression of this change, but the tilt reading may be lower than the real angle. Not verified: the true angle was not measured.
+- **Flat hand:** 3/3 more shots passed (10:13:23, :33, :43).
+- **Still to check:** whether ~40° real tilt can pass (needs a measured angle). Commit is waiting for OK.
+
+## 2026-12-10 · Palm: spec A built — "cupped or tilted" message (approved)
+
+- **Change:** [TASK_2026-12-10_palm_cup_message.md](project/codex/TASK_2026-12-10_palm_cup_message.md), written by Codex and reviewed line by line by Claude.
+  - New `HandTiltMessage` in `HandTiltGuidance.kt`.
+  - 3 `tiltFirst` spots in `HandCameraPreview.kt` changed.
+  - Debug log now prints `pose=` and `cupOrTilt=`.
+  - Gates are unchanged.
+  - Backup: `rollback/before-palm-cup-message-20261210/`.
+- **Verified:** unit tests 611/611 pass; compileRelease, assembleDebug and assembleRelease OK. The debug build is installed on the Tecno.
+- **Still to check:** phone test — cupped hand, open hand tilted ~40°, and flat hand 3/3 — plus the "after" clip.
+
+## 2026-12-10 · Palm: spec A written — one "cupped or tilted" message
+
+- **Spec:** [TASK_2026-12-10_palm_cup_message.md](project/codex/TASK_2026-12-10_palm_cup_message.md).
+  - When tilt-first fires and the pose is not OPEN, show "แบมือให้ตรง ไม่งุ้มมือ กางนิ้วทั้งห้า แล้วหันฝ่ามือตรงเข้ากล้อง".
+  - An open hand keeps the direction hint.
+  - Message only; the gates do not change.
+- **Still to do:** user approval, then Codex, review, build, and the phone test with an "after" clip.
+
+## 2026-12-10 · Palm: why a cupped hand gets "หมุนขอบฝ่ามือ" — study only
+
+- **Cause (from `build/palm-cupped-20261210/logcat.txt` plus code):**
+  - When the hand is cupped, the palm tilt (`HandFacingRules.measure`, a plane through the wrist and 4 finger bases in MediaPipe world points) averages 30–43°. With a flat hand it averages 12–15°. The image-only measures stay low: `ratioTilt` 12–25°, `imageZTilt` 6–14°.
+  - The curved palm bends the plane, so the gate reads it as tilt.
+  - After 3 frames over 30°, `HandTiltGuidance` makes `HandCameraPreview.kt:1170–1184` show the direction message from `HandPalmDirectionRules` (mostly THUMB_EDGE_TOWARD) in place of the finger message.
+  - The pose was `UNKNOWN`, `fingersSeparated=false` (fingers held together). The joint angles (PIP/DIP min 140–150) do not separate cupped from flat.
+- **Options:**
+  - (A) Wording only: when tilt-first fires but the pose is not OPEN, show one message that covers both causes.
+  - (B) Add a cup measure (how far the palm middle sits behind the index/little bases). This needs a debug log and test shots first, since landmarks are not logged now.
+- **No code changed.**
+
+## 2026-12-10 · Palm: cupped-hand test (P'Off asked) — cupped hand never shoots
+
+- **Test (Tecno, current app, 84 s screen clip `build/palm-cupped-20261210/clip_before.mp4`, `logcat.txt`, frames in `frames/strip.jpg`):**
+  - Flat open hand: 2/2 shot and passed (11:41:39, 11:41:50).
+  - Cupped hand, about 11:41:57–11:42:51: 0 shots. Live pose stayed `UNKNOWN`. Estimated tilt read 31–47° (cupping looks like tilt). There was a brief "ตรวจพบการแบมือแล้ว" message at 11:42:06, but no shutter followed.
+- **Problem found:** The app blocks a cupped hand correctly, but the message does not say "don't cup". It alternates between "กางนิ้วทั้งห้า…" and "หมุนขอบฝ่ามือด้านนิ้วโป้งเข้าหากล้อง…". That second message is misleading.
+- **Still to check:** Mild vs strong cupping is not separated in the log. No code was changed.
+
+## 2026-12-09 · Face: distance study started, plus the daily summary
+
+- **Data:** 135 face photos from today with face width, sharpness and exposure (`build/face-distance-20261209/width_score.csv`, `collect.py`). At 1/25 s:
+  - face 330–380 px (~30% of the photo width): 1/15 pass, median 78
+  - 380–420 px: 4/16 pass
+  - 420–470 px: 21/27 pass, median 97
+  - In this light, distance decides the result.
+- **Summary and next-day plan:** [DAILY_SUMMARY_2026-12-09.md](project/DAILY_SUMMARY_2026-12-09.md).
+- **Still to check:** The oval and placement size rules (not read yet). The fps cap is not committed yet.
+
+## 2026-12-09 · Face: fixed-distance A/B for the fps cap — cap raises sharpness ~+14, but at arm's length nothing reaches 90
+
+- **Tested** (Tecno debug, ceiling light, white wall, arm's length; face width 349–373 px in every shot; `build/face-photo-fps-real-20261209/cmp_off_logcat.txt`, `cmp_on_logcat.txt`, `shots.py`):
+
+  | Set | Exposure | Sharp 192 | Saved |
+  |---|---|---|---|
+  | Lock off (default) | 1/20 s ×13 | **60–68** | 0 of 13 |
+  | Lock off (default) | 1/25 s ×4 | 74–90 | 1 of 4 |
+  | **Lock on [24,24]** | 1/25 s ×11, ISO 1714 | **75–82** | 0/11 |
+
+  - Total saves: 1/17 with the lock off, 0/11 with it on.
+  - No light rejects in either set; face mean 123–138.
+- **Reading:** At the same distance, the cap clearly raises the score: 1/20 s scored 60–68, 1/25 s scored 75–82. So it is a real gain, and it is kept. But at arm's length no photo reaches 90. Earlier sets with a bigger face in the frame (433–467 px) scored 86–106. In this light, face size in the photo now decides pass or fail.
+- **Still to check:**
+  - Study how face size and distance affect the score, and the oval/placement guidance.
+  - Commit the cap.
+  - The debug switch file is removed.
+
+## 2026-12-09 · Face: real fps cap [24,24] built — applies correctly, but the save gain from test A did not repeat
+
+- **Changed** (user approved; [TASK](project/codex/TASK_2026-12-09_face_photo_fps_real.md); backup `rollback/before-face-photo-fps-real-20261209/`): `Camera2Rules.facePhotoFpsRange` picks a listed range with a 24–25 lower bound, and the face photo uses it in all builds. Codex's first run left the camera wiring unfinished; a second run finished it, and I reviewed every line. 609/609 unit tests pass; debug and Release build.
+- **Tested** (Tecno debug, ceiling light; `build/face-photo-fps-real-20261209/debug_logcat.txt`):
+  - **White wall:** `applied range=24,24 source=rule` on 14/14, all at 1/25 s, ISO 1418–1714. **Saved only 2/14**; 12 were "not sharp" (82–89). Test A gave 9/13 with the same exposure.
+  - The face was smaller this time (width 386–429 px vs 433–467 px), so the user was farther away. The scores sit close to the 90 line, so distance and steadiness swing the result. The cap by itself is not a proven gain.
+  - **Front-lit:** 7/8 saved.
+  - **Palm** (hand screen, unchanged by this change): with the light behind the back of the hand, the shadowed palm was rejected at count 2: "วัดขอบนิ้วชัดได้ 1 จาก 4 นิ้ว". With light on the palm it saved. Overall 7 saved, 15 rejected.
+- **Still to check:** The Release check was not run. Decide whether to keep the cap or test more at a fixed distance. A clearer palm message when the light is behind the hand is a candidate.
+
+## 2026-12-09 · Face: spec for the real fps cap on the face photo (waiting for approval)
+
+- **Spec:** [TASK_2026-12-09_face_photo_fps_real.md](project/codex/TASK_2026-12-09_face_photo_fps_real.md). The face photo uses a listed AE fps range whose lower bound is 24–25 (Tecno: [24,24]); otherwise the default. A debug file can still override it (`default` = off). The available ranges are logged in all builds. The hand screen is unchanged.
+- **Still to check:** The user approves. Then test on the white wall, front-lit, palm, and Release.
+
+## 2026-12-09 · Face: test A results — fps [24,24] for the photo: 9/13 saved vs 2/13 (normal ceiling light)
+
+- **Changed** (user approved; [TASK](project/codex/TASK_2026-12-09_face_photo_fps_test.md); backup `rollback/before-face-photo-fps-20261209/`; Codex wrote it and I reviewed every line): `Camera2Rules.photoFpsRange` plus a debug-only `files/face_photo_fps.txt` switch for the face photo's AE fps range. 608/608 unit tests pass; debug and Release build.
+- **Correction:** The user says the afternoon "dim room" shots were taken under the normal ceiling light. The blur happens in ordinary indoor light. I corrected the study.
+- **Tested** (Tecno, same ceiling light, white wall; `build/face-photo-fps-20261209/`; details in [the study](face/FACE_LOW_LIGHT_STUDY_2026-12-09.md)):
+  - Default: 2/13 saved, mostly 1/20 s.
+  - **[24,24]: 9/13 saved.** 1/25 s, ISO ~1700, sharp 86–106, no light rejects.
+  - [30,30]: 3/16 saved. ISO fell to 928, so 13 were TOO_DARK.
+  - (25,30) is not offered by this camera. The switch file is removed.
+- **Still to check:** The user approves a real version that picks a range around 24–25 fps when the camera lists one, otherwise the default. Other phones are not yet tested. The misleading BACKLIT message in a very dark room is noted.
+
+## 2026-12-09 · Face: spec for test build A (debug fps range for the face photo)
+
+- **Spec:** [TASK_2026-12-09_face_photo_fps_test.md](project/codex/TASK_2026-12-09_face_photo_fps_test.md). Debug only: `files/face_photo_fps.txt` (`min,max`) sets the AE target fps range for the face photo, but only if the camera lists that range. It logs the camera's available ranges. The test plan compares the current setting, `25,30` and `30,30` in the same dim room, 7 shots each.
+- **Still to check:** The user approves.
+
+## 2026-12-09 · Face: dim-room study — photo blur comes from 1/20 s exposure, not the threshold
+
+- **Study:** [FACE_LOW_LIGHT_STUDY_2026-12-09.md](face/FACE_LOW_LIGHT_STUDY_2026-12-09.md). Data: `build/face-dim-20261209/`. Across 38 of today's face photos, those taken at 1/25 s passed 6/6 (score 90–120). Those taken at 1/20 s passed 2/32 (score 63–93), and the ISO ranges overlap. Eye crops confirm the 1/20 s photos are really soft. The face screen uses the default fps range [12, 30]; the hand screen uses a fixed [30, 30] and saved 3/3 in the same room.
+- **Recommendation:** Option A, a test build that caps the face photo exposure with fps [25, 30] or [30, 30], compared against the current setting in the same room.
+- **Still to check:** The user chooses an option. No code changed.
+
 ## 2026-12-09 · Camera2: stale photo timers fixed — tested on Tecno
 
 - **Changed** (user approved; [TASK](project/codex/TASK_2026-12-09_face_stale_photo_timer.md); backup `rollback/before-face-stale-timer-20261209/`; Codex wrote it and I reviewed every line):
