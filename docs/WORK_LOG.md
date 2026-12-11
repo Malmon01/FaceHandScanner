@@ -1,3 +1,74 @@
+## 2026-12-11 · Palm face reject (spec B): Release check passes
+
+- **Clip and log:** `build/palm-face-reject-release-20261211/` (clip.mp4, logcat.txt, frames/grid.jpg). Release APK installed 15:21, not debuggable, Tecno front camera.
+- **Hand in front of the face:** the first try was rejected by the existing tilt rule (hand not upright). The next try was rejected by the face check (`faces=1`, 353 ms) with "ยกมือไปไว้ข้างใบหน้า…", the help text and nothing saved.
+- **Hand beside the face:** saved (`faces=0`, 169 ms). The saved file is right_4a6115ea…, 720×822.
+- **Still to do:** commit (with OK); another person.
+
+## 2026-12-11 · Palm face reject (spec B): phone test passes
+
+- **Clip and log:** `build/palm-face-reject-20261211/` (clip_after.mp4, after_logcat.txt, frames/grid.jpg). Debug build, Tecno, front camera.
+- **Hand in front of the face:** 2/2 rejected (`faces=1`). The card shows "ยกมือไปไว้ข้างใบหน้า อย่าให้เห็นหน้าด้านหลังมือ" with the help text and "ไม่ได้บันทึก…".
+- **Hand beside the face:** 3/3 saved (`faces=0`).
+- **After switching lenses (back→front, twice):** 2/2 saved (15:11:52, 15:12:05). The guard reopens as intended, so the review fix works.
+- **Check time in the real path:** 562 ms on the first shot after opening the screen, then 224–397 ms (spec estimate ~150 ms; the real path is slower).
+- **Not checked yet:** Release build; another person; the 3 s total budget with this extra 0.2–0.6 s.
+
+## 2026-12-11 · Palm: spec B built — reject the shot when the saved palm file shows a face (approved)
+
+- **Change:** [TASK_2026-12-11_palm_face_reject.md](project/codex/TASK_2026-12-11_palm_face_reject.md).
+  - New `HandFaceInPhotoGuard` (ML Kit ACCURATE) runs on the encoded palm JPEG inside `validateEncodedPair`.
+  - Any face → `FACE_IN_PHOTO` "ยกมือไปไว้ข้างใบหน้า อย่าให้เห็นหน้าด้านหลังมือ", with help text. A detector error or time-out → "ตรวจภาพไม่สำเร็จ กรุณาถ่ายใหม่".
+  - Written by Codex. Claude fixed 2 things in review:
+    - (1) `close()` blocked a later `prepare()`, so after a lens or settings change every shot would fail. `prepare()` now reopens the guard.
+    - (2) Codex had rewritten the whole of `HandCaptureHelp.kt` (BOM, line endings, \u escapes). Restored from backup with only the 2-line branch added.
+  - Backup: `rollback/before-palm-face-reject-20261211/`.
+- **Verified:**
+  - Unit tests 624/624 pass; release compile, debug, release and androidTest builds OK.
+  - Device test `HandFaceInPhotoGuardDeviceTest` on the Tecno: of 242 saved palm files, it rejected **exactly the 4 known face files**. Average 160 ms per file (first call 1.6 s, including model warm-up). Log: `build/palm-face-reject-20261211/device_test_log.txt`.
+  - The debug build is installed.
+- **Still to check:** a live shot with a face behind the hand, then 3 shots with the hand beside the face (time in the real path), then Release. No "before" clip was recorded; the saved files in `build/face-in-hand-20261211/palms_face.jpg` stand in as the "before" evidence.
+
+## 2026-12-11 · Face in palm photos: spec B written (reject on any face, outcome message)
+
+- **Spec:** [TASK_2026-12-11_palm_face_reject.md](project/codex/TASK_2026-12-11_palm_face_reject.md).
+  - After the saved JPEGs pass, run ML Kit ACCURATE on the encoded palm file. Any face (no size threshold) → `FACE_IN_PHOTO` "ยกมือไปไว้ข้างใบหน้า อย่าให้เห็นหน้าด้านหลังมือ".
+  - A detector error or time-out rejects the shot (fail closed).
+  - A device test asserts that exactly the 4 known face files are rejected.
+  - Stated limits: not a 100% guarantee (ear or hair can pass), one person only, and the ≥720 crop rule belongs to P'Off.
+- **Still to do:** user approval, then a "before" clip.
+
+## 2026-12-11 · Face in palm photos: ML Kit replay — the photo-check detector finds all 4 real faces, 0 false alarms on palm crops
+
+- **Test:** new androidTest `HandFaceInCropReplayDeviceTest` (Codex wrote it; Claude added the foreground `am start` for Hiber). Run on the Tecno over 242 hand and 242 palm crops. Output: `build/face-in-hand-20261211/mlkit_results.csv`.
+- **ACCURATE:** clear faces 4/4 in both hand and palm crops. False alarms: 1/229 hand crops (box 6%), 0/229 palm crops. Ear or hair only: 0/9.
+- **FAST:** clear faces 3/4 (hand) and 2/4 (palm), so it is not suitable.
+- **Proposed rule:** ACCURATE on the palm crop, with a face box ≥ 10% of the crop → reject and guide. Details in [HAND_FACE_IN_FRAME_STUDY_2026-12-11.md](hand/HAND_FACE_IN_FRAME_STUDY_2026-12-11.md).
+- **No app code changed.** Only the test file was added.
+
+## 2026-12-11 · Face in palm photos: measured on 242 saved hand crops
+
+- **Data:** `build/face-in-hand-20261211/`, all saved crops pulled from the debug build and checked by eye.
+  - Clear face: 4/242. All 4 are front-camera shots from 12-11, which is 4/26 of today's shots.
+  - Part of the head (ear, hair, cheek): 9/242.
+  - **The 4 clear cases also show the face in the 720×720 palm crop**, between the fingers.
+- **Effect:** masking is harder than planned. Rejecting the photo with a guide message is simpler.
+- **Next:** replay the in-app ML Kit face detector on the 242 crops to measure hits and misses. Doc updated: [HAND_FACE_IN_FRAME_STUDY_2026-12-11.md](hand/HAND_FACE_IN_FRAME_STUDY_2026-12-11.md).
+- **No code changed.**
+
+## 2026-12-11 · Release check of 9ad5026, and the face-in-palm-photo study
+
+- **Release check (Tecno, `build/release-check-20261211/`: `clip.mp4` 2:36, `logcat.txt`, `grid.jpg`):**
+  - Face: 1 shot passed ("บันทึกภาพใบหน้าแล้ว"). The user shot 1, not 3.
+  - Palm: 4/4 passed (13:40:22, :33, :44, 13:41:13).
+  - The turned hand showed "หมุนมือให้ปลายนิ้วชี้ขึ้นด้านบน" and was not shot.
+  - The cupped hand showed "แบมือให้ตรง ไม่งุ้มมือ…" and was not shot.
+- **Study:** [HAND_FACE_IN_FRAME_STUDY_2026-12-11.md](hand/HAND_FACE_IN_FRAME_STUDY_2026-12-11.md).
+  - A face in the live view is fine.
+  - The face should not be in the saved files (PDPA §22 minimisation, §26 biometric).
+  - Recommended: mask the face in the saved hand crop. First measure how often it happens.
+- **No code changed.**
+
 ## 2026-12-11 · Palm: retest after moving the roll check — turned hands now get the turn message
 
 - **Evidence:** `build/palm-roll-order-20261211/` (`clip_after.mp4` 1:26, `logcat.txt`).

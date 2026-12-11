@@ -141,6 +141,7 @@ fun HandCameraPreview(
     val imageStore = remember(context.applicationContext) {
         HandImageStore(context.applicationContext)
     }
+    val faceInPhotoGuard = remember { HandFaceInPhotoGuard() }
 
     var savedImage by remember {
         mutableStateOf<SavedHandImage?>(null)
@@ -317,6 +318,7 @@ fun HandCameraPreview(
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val mainHandler = Handler(Looper.getMainLooper())
         val worker = core.worker
+        worker.execute { faceInPhotoGuard.prepare() }
         val poseStabilizer = HandPoseStabilizer()
         val holdOverrideMs = if (com.example.facehandscanner.BuildConfig.DEBUG) {
             runCatching { java.io.File(context.filesDir, "hand_hold_ms.txt").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() }
@@ -841,6 +843,18 @@ fun HandCameraPreview(
                                     )
                                     if (status != HandCaptureStatus.PASSED_HAND_CHECKS && rejection != null)
                                         throw CaptureFileRejectedException(status,checkNotNull(rejection))
+                                    if (status == HandCaptureStatus.PASSED_HAND_CHECKS) {
+                                        val palmFile = pending.palmImage?.file
+                                            ?: throw CaptureFileRejectedException(HandCaptureStatus.ERROR, "ตรวจภาพไม่สำเร็จ กรุณาถ่ายใหม่")
+                                        val faces = try {
+                                            faceInPhotoGuard.countFaces(palmFile)
+                                        } catch (error: Exception) {
+                                            Log.w("HandFaceGuard", "error=${error.javaClass.simpleName}")
+                                            throw CaptureFileRejectedException(HandCaptureStatus.ERROR, "ตรวจภาพไม่สำเร็จ กรุณาถ่ายใหม่")
+                                        }
+                                        if (HandFaceInPhotoRules.rejects(faces))
+                                            throw CaptureFileRejectedException(HandCaptureStatus.FACE_IN_PHOTO)
+                                    }
                                     status
                                 },
                                 onStage = { stage ->
@@ -2259,6 +2273,7 @@ fun HandCameraPreview(
 
             analyzer.stop()
             analyzer.close()
+            faceInPhotoGuard.close()
 
             Log.i(
                 "HandCameraPreview",
