@@ -646,7 +646,7 @@ fun HandCameraPreview(
         ) {
             if (shutterAtMs > 0L && !resultLogged) {
                 val outcome = if (!retryAutomatically && message == "บันทึกภาพมือและฝ่ามือเรียบร้อยแล้ว") "saved" else "rejected"
-                Log.i("HandCount", "event=result outcome=$outcome sinceShutterMs=${SystemClock.elapsedRealtime() - shutterAtMs} countStep=$countStep processingScreen=$processingScreenDue")
+                Log.i("HandCount", CaptureResultLog.line(outcome, SystemClock.elapsedRealtime() - shutterAtMs, countStep, processingScreenDue, if (outcome == "rejected") message else null))
                 resultLogged = true
             }
             clearCount()

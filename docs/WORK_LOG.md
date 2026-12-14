@@ -1,3 +1,71 @@
+## 2026-12-14 — Release check: MediaPipe 0.10.26.1 and the reject-reason log
+
+- Tecno, Release arm64 (not debuggable). Evidence: `build/release-reason-log-20261214/` (clip_release.mp4 2:06, release_logcat.txt, sheet.jpg).
+- **Palm:** 3/3 saved (face guard 0 faces). 1 backlit reject logged `reason="ภาพถ่ายจริง: หันฝ่ามือเข้าหาแสง ไฟอยู่ด้านหลังมือทำให้ฝ่ามือมืด"`, the same as on screen.
+- **Face:** 4/4 saved. 1 tilted-head reject logged `reason="ตั้งศีรษะตรง ไม่เอียงซ้ายหรือขวา แล้วถ่ายใหม่"`.
+- No crash and no FATAL in the log.
+- **Known gap:** a face shot logged as `outcome=preview` and then rejected while saving would not get a reason line, because only the first result line is logged. It did not happen here, and the save error is still logged by `FaceCaptureFlow`.
+- Remaining: commit (not yet).
+
+## 2026-12-14 — MediaPipe tasks-vision 0.10.21 → 0.10.26.1 (16 KB pages)
+
+- Approved by the user ("อนุมัติเปลี่ยน"). Spec: [TASK_2026-12-14_mediapipe_16kb.md](project/codex/TASK_2026-12-14_mediapipe_16kb.md).
+  - Codex wrote the new device test `HandStillReplayDeviceTest` (androidTestDebug); Claude reviewed it.
+  - Claude changed one line in `app/build.gradle.kts`.
+- **16 KB:** every `.so` in the arm64-v8a and x86_64 release APKs is now 16 KB aligned, MediaPipe included. The armeabi-v7a APK still has MediaPipe. The x86 APK has no MediaPipe library; before, it was x86_64 that had none.
+- **Replay on the Tecno** (301 kept stills: 121 rejected + 180 saved, the same photo-check path as the app). Evidence: `build/mediapipe-16kb-20261214/` (before.jsonl, after.jsonl, compare.txt).
+  - **Status changed: 0 of 301.**
+  - Landmark shift: median 0.00 px, max 0.14 px (rounding).
+  - Hand counts unchanged, no exceptions.
+  - Check time median 647 → 637 ms.
+- **Other checks:**
+  - Unit tests 639/639; full-ABI release build OK.
+  - `HandNativeStartupDeviceTest` 2/2 pass. The first run failed once because Tecno Hiber froze the process mid-test; the rerun kept the app in the foreground.
+- Release arm64 (0.10.26.1 + reason log) installed on the Tecno; logcat cleared.
+- Rollback: `rollback/before-mediapipe-16kb-20261214/`.
+- **Remaining:**
+  - User shoots on Release.
+  - Not tested on a real 16 KB device.
+  - Not committed.
+
+## 2026-12-14 — MediaPipe AARs checked for 16 KB
+
+- Downloaded tasks-vision 0.10.26, 0.10.26.1 and 0.10.35, plus tasks-core 0.10.26.1, from Google Maven (`build/16kb-20261214/aar/`).
+- 0.10.26.1 is 16 KB aligned and keeps arm64-v8a and armeabi-v7a. 0.10.26 has arm64 only. 0.10.35 ships no `.so` in the AAR.
+- Proposed: switch to 0.10.26.1, then compare the hand replay tests before and after. Needs approval. Table in [CODE_AUDIT_2026-12-14.md](project/CODE_AUDIT_2026-12-14.md).
+
+## 2026-12-14 — 16 KB check: only MediaPipe is 4 KB aligned
+
+- ELF check of the Release APK (`build/16kb-20261214/elfalign.py`): 4/5 native libraries are 16 KB aligned. `libmediapipe_tasks_vision_jni.so` (tasks-vision 0.10.21) is 4 KB aligned in every ABI.
+- Expected effect, per Android docs:
+  - Android 16+ on a 16 KB device: compatibility mode and a warning dialog.
+  - Android 15 on a 16 KB device: the library is likely to fail to load.
+  - Play blocks such updates from 2027-02-01.
+- No emulator test: no system image on this PC, and there is no x86_64 MediaPipe library. Details in [CODE_AUDIT_2026-12-14.md](project/CODE_AUDIT_2026-12-14.md).
+- Proposed: move tasks-vision to 0.10.26 or later (its notes claim 16 KB support), check the AAR, then rerun the hand replay tests. Not done; needs the user's OK (downloads the library).
+
+## 2026-12-14 — Whole-code audit (no code changed)
+
+- Report: [CODE_AUDIT_2026-12-14.md](project/CODE_AUDIT_2026-12-14.md). Evidence: `build/audit-20261214/`.
+- Ran a full recompile with warnings, Android lint (`lintDebug` fails on 1 lint error) and a dead-code scan.
+- Real risk: the MediaPipe 0.10.21 native library is not 16 KB aligned, so it may not load on 16 KB-page phones. Not yet tested on a 16 KB emulator.
+- No runtime effect:
+  - 1 lint error (unused `BoxWithConstraints` scope);
+  - about 5 dead classes, 4 dead functions and ~12 dead fields;
+  - 3 always-true conditions, 5 deprecated calls, template colours.
+- No compile errors and no unguarded `!!`. Unit tests 639/639.
+- The Release reason-log change of today is still not phone-tested and not committed.
+- Remaining: user to choose which fixes to make.
+
+## 2026-12-14 — Release builds now log why a shot was rejected (face and palm)
+
+- Approved by the user ("เริ่มศึกษาแล้วทำ"). Spec: [TASK_2026-12-14_release_reason_log.md](project/codex/TASK_2026-12-14_release_reason_log.md). Codex edited; Claude reviewed every line.
+- Study: Release keeps no rejected photo (by design). It logged `FaceCount`/`HandCount event=result outcome=rejected` but not the reason, so the five Release face rejects of 12-09 could not be explained.
+- Change: new pure `CaptureResultLog.line(...)`. On rejects, the `FaceCount` and `HandCount` result lines end with `reason="<on-screen message>"`. The text before it is unchanged. No image, coordinate or score is logged, and no file is written.
+- Checks: unit tests 639/639 (+5), release compile, debug and release builds OK. Release installed on the Tecno over debug (same debug signing key; app data kept, not debuggable). Logcat cleared.
+- Rollback: `rollback/before-release-reason-log-20261214/`. Codex log: `build/release-reason-log-20261214/`.
+- Remaining: phone check on Release (`adb logcat -d -s FaceCount HandCount`).
+
 ## 2026-12-14 — C1 step 2 phone test: backlight hint shows on every strong-shadow reject
 
 - Tecno, debug, front lens. Evidence: `build/palm-backlight-hint-20261214/` (clip_after.mp4, sheet.jpg, logcat.txt, stills/).

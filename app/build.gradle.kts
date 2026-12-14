@@ -109,7 +109,7 @@ android {
 dependencies {
 
     // ระบบตรวจมือและจุดข้อต่อนิ้ว
-    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    implementation("com.google.mediapipe:tasks-vision:0.10.26.1")
 
 
     // 2026-11-26 C10-3: CameraX removed; the app opens the camera with the platform Camera2 API (android.hardware.camera2).

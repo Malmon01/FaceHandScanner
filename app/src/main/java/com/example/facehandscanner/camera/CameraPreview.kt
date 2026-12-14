@@ -266,10 +266,10 @@ fun CameraPreview(
             countStep = 0
             processingScreenDue = false
         }
-        fun logResult(outcome: String) {
+        fun logResult(outcome: String, reason: String? = null) {
             if (resultLogged) return
             resultLogged = true
-            Log.i("FaceCount", "event=result outcome=$outcome sinceShutterMs=${SystemClock.elapsedRealtime()-shutterAtMs} countStep=$countStep processingScreen=$processingScreenDue")
+            Log.i("FaceCount", CaptureResultLog.line(outcome, SystemClock.elapsedRealtime()-shutterAtMs, countStep, processingScreenDue, reason))
             clearCount()
         }
         fun event(name: String) {
@@ -346,7 +346,7 @@ fun CameraPreview(
             }.also { handler.postDelayed(it, 2000L) }
             syncUi(); event("shutter"); Log.i("FaceCount", "event=shutter holdMs=$holdMs"); if (com.example.facehandscanner.BuildConfig.DEBUG) DebugCaptureRecorder.markStart("face", if (lensFacing == LensFacing.FRONT) "front" else "back"); message(FaceAttentionCue.countMessage(2), true)
             fun reject(text: String) {
-                logResult("rejected")
+                logResult("rejected", text)
                 traceOutcome("rejected", text)
                 reset(paused = true)
                 armed = false; showSaved = false; savedFace = null; verifiedPreview = null; rejectedPhoto = text
