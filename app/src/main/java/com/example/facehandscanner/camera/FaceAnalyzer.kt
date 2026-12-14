@@ -25,8 +25,6 @@ data class FaceDetectionResult(
     val bufferHeight: Int = 0,
     val bufferCrop: Rect? = null,
     internal val handScan: FaceHandScan? = null,
-    /** Step F3c-1 (log only): MediaPipe face box mapped to ML Kit FAST size, upright frame pixels. */
-    internal val meshFaceBox: Rect? = null
 ) {
     val faceCount: Int
         get() = faceBounds.size

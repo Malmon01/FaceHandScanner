@@ -338,7 +338,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
                 val line = "blazeFaces=${blaze?.size} blazeMs=$blazeMs mlkitBox=$ml blazeBox=$blazeBox blazeIou=${blazeBox?.iou(ml)} " +
                     "blazeHeadCropFits=${blazeBox?.let { FacePixelSampling.headCrop(region(it), image.width, image.height) != null }} " +
                     "mlkit=[mask=${accessories.evidence?.mask} sunglasses=${accessories.evidence?.sunglasses} eyeL=${accessories.leftEyeOpenAttribute} eyeR=${accessories.rightEyeOpenAttribute}] " +
-                    "blaze=[${scores(blazeScores)}] mappedBox=$mapped mappedIou=${mapped?.iou(ml)} mappedClamped=${mappedRegion != null && mapped != null && region(mapped) != mappedRegion} " +
+                    "blaze=[${scores(blazeScores)}] mappedBox=$mapped mappedIou=${mapped?.iou(ml)} mappedClamped=${mappedRegion != null && region(mapped) != mappedRegion} " +
                     "mappedHeadCropFits=${mappedRegion?.let { FacePixelSampling.headCrop(it, image.width, image.height) != null }} mapped=[${scores(mappedScores)}] meshRaw=[${scores(meshScores)}] meshBox=$meshRaw status=${accessories.status} decisionUsed=false"
                 trace?.event("attrib_box_compare") { line }
                 android.util.Log.i("FaceMeshShadow", "event=attrib_box_compare $line")

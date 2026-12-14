@@ -154,6 +154,7 @@ fun CameraPreview(
         val flow = FaceCaptureFlow(requiredHoldMs = holdMs)
         var shutterAtMs = 0L
         var resultLogged = false
+        var lastResultOutcome: String? = null
         var countThree: Runnable? = null
         var processingDue: Runnable? = null
         lateinit var analyzer: FaceAnalyzer
@@ -267,8 +268,15 @@ fun CameraPreview(
             processingScreenDue = false
         }
         fun logResult(outcome: String, reason: String? = null) {
-            if (resultLogged) return
+            if (resultLogged) {
+                if (outcome == "rejected" && lastResultOutcome == "preview") {
+                    Log.i("FaceCount", CaptureResultLog.line("rejected_after_preview", SystemClock.elapsedRealtime()-shutterAtMs, countStep, processingScreenDue, reason))
+                    lastResultOutcome = "rejected_after_preview"
+                }
+                return
+            }
             resultLogged = true
+            lastResultOutcome = outcome
             Log.i("FaceCount", CaptureResultLog.line(outcome, SystemClock.elapsedRealtime()-shutterAtMs, countStep, processingScreenDue, reason))
             clearCount()
         }
@@ -328,6 +336,7 @@ fun CameraPreview(
             captureActive = permit
             shutterAtMs = SystemClock.elapsedRealtime()
             resultLogged = false
+            lastResultOutcome = null
             countStep = 2
             processingScreenDue = false
             setLiveEnabled?.invoke(false)

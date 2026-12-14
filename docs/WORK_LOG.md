@@ -1,3 +1,27 @@
+## 2026-12-14 — Code clean-up from the audit (no behaviour change)
+
+- Approved ("เริ่มทำต่อเลย"). Spec: [TASK_2026-12-14_cleanup.md](project/codex/TASK_2026-12-14_cleanup.md). Codex edited and Claude reviewed every line. Claude also removed `HandFrameAnalyzer.isDebugBuild`, which became unused.
+- **Removed:**
+  - `FaceAccessoryWorker.kt`, `GuidanceGate.kt`, `HandAutoCaptureGate.kt`
+  - `FacePreviewBoxCompare`
+  - `HandScanTiming`, `requestCapture`, `verifySavedImageExperiment`, `captureRequested` and 6 unused vars in `HandFrameAnalyzer`
+  - `HandImageStore.saveVerifiedImage/saveVerifiedPair`
+  - `DebugHandSample.imageW/H`, `FaceDetectionResult.meshFaceBox`
+  - template colours (`Color.kt`, `colors.xml`)
+- **Fixed:**
+  - the lint error (`BoxWithConstraints` → `Box` at HandCameraPreview:206)
+  - 3 always-true checks
+  - 5 deprecated `quadraticBezierTo` → `quadraticTo`
+  - Face log gap: a shot shown as passed and then rejected while saving now logs `outcome=rejected_after_preview reason="..."`.
+- **Checks:**
+  - unit tests 639/639; release compile and all APKs build
+  - `lintDebug` 0 errors (was 1), 27 warnings (was 37)
+  - Main-code compiler warnings: 0. The one left is in the debug source set: `versionCode` in `FaceOccCaptureEvidence`.
+  - Encoding and line endings unchanged.
+- **Replay of 301 palm stills vs this morning's 0.10.26.1 run:** 0 status changes, 0.00 px landmark shift. The check-time median was 637 → 707 ms, though nothing on the check path changed; most likely the phone was warmer this run, and not re-measured.
+- Debug installed on the Tecno. Rollback: `rollback/before-cleanup-20261214/`. Evidence: `build/cleanup-20261214/`.
+- Remaining: a quick look at the palm screen (`Box` change) and 1 face + 1 palm shot. Not committed.
+
 ## 2026-12-14 — Release check: MediaPipe 0.10.26.1 and the reject-reason log
 
 - Tecno, Release arm64 (not debuggable). Evidence: `build/release-reason-log-20261214/` (clip_release.mp4 2:06, release_logcat.txt, sheet.jpg).

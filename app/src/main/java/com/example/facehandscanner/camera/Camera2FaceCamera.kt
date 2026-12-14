@@ -563,10 +563,10 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
             val source = if (debugFile) "debug_file" else "rule"
             val step = aeCompStep
             val range = aeCompRange
-            val steps = if (ev != null && step != null && range != null) {
+            val steps = if (step != null && range != null) {
                 Camera2Rules.aeCompSteps(ev, step.numerator, step.denominator, range.lower, range.upper)
             } else 0
-            if (steps > 0 && ev != null && step != null && range != null) {
+            if (steps > 0 && step != null && range != null) {
                 b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
                 session?.setRepeatingRequest(b.build(), repeating, handler)
                 aeCompSteps = steps

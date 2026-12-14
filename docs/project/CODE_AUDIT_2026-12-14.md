@@ -87,3 +87,13 @@ Requested by the user: find code that is unused, does not work, or errors. Evide
   - Change `tasks-vision` from 0.10.21 to 0.10.26.1.
   - Rerun the ELF check on the APK, all unit tests and the hand device replay tests (`HandPosePairDeviceTest`, `HandSizeDeviceTest`, `HandEdgeQualityReplayDeviceTest`, `HandRejectedPairReplayDeviceTest`).
   - Compare the results before and after, then shoot on the Tecno.
+
+## Clean-up done (same day)
+
+Items B, C (truly dead code) and D (always-true checks, deprecated calls) are fixed. See the WORK_LOG entry "Code clean-up from the audit". Lint now reports 0 errors.
+
+Still open:
+- the test-only helpers (kept on purpose);
+- library update notices;
+- fixed portrait orientation;
+- style hints (`UseKtx`, `AutoboxingStateCreation`).

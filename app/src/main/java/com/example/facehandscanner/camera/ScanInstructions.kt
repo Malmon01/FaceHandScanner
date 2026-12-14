@@ -120,7 +120,7 @@ private fun InstructionExample(hand: Boolean, correct: Boolean, modifier: Modifi
                         for (center in listOf(0.39f, 0.61f)) {
                             val brow = Path().apply {
                                 moveTo(w * (center - 0.055f), h * 0.35f)
-                                quadraticBezierTo(w * center, h * 0.32f,
+                                quadraticTo(w * center, h * 0.32f,
                                     w * (center + 0.055f), h * 0.35f)
                             }
                             drawPath(brow, ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))

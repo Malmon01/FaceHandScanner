@@ -40,40 +40,6 @@ class HandImageStore(context: Context) {
     private val palmDirectory = File(directory, "palms")
     private val pendingDirectory = File(directory, ".pending")
 
-    // Compatibility paths: existing callers own their Bitmap(s).
-    fun saveVerifiedImage(bitmap: Bitmap, side: HandSide): SavedHandImage {
-        checkWorkerThread()
-        validateBitmap(bitmap)
-        validateSide(side)
-        val destination = File(directory, createFileName(side))
-        writeJpeg(bitmap, destination)
-        return SavedHandImage(destination, bitmap.width, bitmap.height, side)
-    }
-
-    fun saveVerifiedPair(handBitmap: Bitmap, palmBitmap: Bitmap, side: HandSide): SavedHandImage {
-        checkWorkerThread()
-        validateBitmap(handBitmap)
-        validateBitmap(palmBitmap)
-        validateSide(side)
-        val name = createFileName(side)
-        val handFile = File(directory, name)
-        val palmFile = File(palmDirectory, name)
-        var completed = false
-        try {
-            writeJpeg(handBitmap, handFile)
-            writeJpeg(palmBitmap, palmFile)
-            val result = SavedHandImage(handFile, handBitmap.width, handBitmap.height, side,
-                SavedPalmImage(palmFile, palmBitmap.width, palmBitmap.height))
-            completed = true
-            return result
-        } finally {
-            if (!completed) {
-                deleteIfPresent(palmFile)
-                deleteIfPresent(handFile)
-            }
-        }
-    }
-
     // The active camera path must supply a validator. No default that bypasses it.
     // Original remains caller-owned; crops and decoded JPEGs are processed sequentially.
     fun saveVerifiedCrops(

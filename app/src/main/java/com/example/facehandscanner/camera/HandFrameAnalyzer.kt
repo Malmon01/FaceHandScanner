@@ -113,13 +113,6 @@ data class HandFrameResult(
     val camera2Mirror: Boolean = false
 )
 
-internal object HandScanTiming {
-    const val SAMPLE_INTERVAL_MS = 500L
-    const val MIN_IDLE_MS = 100L
-    const val MAX_RESULT_AGE_MS = 800L
-    const val DISPLAY_SILENCE_MS = 1200L
-}
-
 enum class HandAdditionalSearchMode(val label: String) {
     FOUR_REGIONS("เดิม 4 พื้นที่"),
     TWO_BANDS("ทดลอง 2 แถบ")
@@ -173,28 +166,14 @@ class HandFrameAnalyzer(
     private val diagnosticContext = context.applicationContext
 
     private val stopped = AtomicBoolean(false)
-    private val captureRequested = AtomicBoolean(false)
     private val captureBusy = AtomicBoolean(false)
     private val liveEpoch = AtomicLong(0L)
 
     @Volatile
     private var liveAnalysisEnabled = true
 
-    private val isDebugBuild =
-        (
-                context.applicationInfo.flags and
-                        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE
-                ) != 0
-
-
     private var initialized = false
     private var initializationFailed = false
-    private var nextSampleAtMs = 0L
-    private var previousSampleAtMs = 0L
-    private var skippedLiveFrames = 0
-    private var lastSampleLogAtMs = 0L
-    private var lastTimingLogAt = 0L
-    private var lastFacingLogAt = 0L
 
     internal var lastVerificationDetectCalls: Int = 0
         private set
@@ -204,14 +183,6 @@ class HandFrameAnalyzer(
     fun setLiveAnalysisEnabled(enabled: Boolean) {
         liveAnalysisEnabled = enabled
         liveEpoch.incrementAndGet()
-    }
-
-    fun requestCapture(): Boolean {
-        if (stopped.get()) return false
-        if (!captureBusy.compareAndSet(false, true)) return false
-
-        captureRequested.set(true)
-        return true
     }
 
     // ผู้เรียกเป็นเจ้าของ bitmap และเก็บไว้จนตรวจ/บันทึกเสร็จ
@@ -224,22 +195,6 @@ class HandFrameAnalyzer(
             bitmap = bitmap,
             additionalSearchMode = additionalSearchMode,
             experiment = HandVerificationExperiment.FULL_CHECKS
-        )
-    }
-
-    internal fun verifySavedImageExperiment(
-        bitmap: Bitmap,
-        experiment: HandVerificationExperiment
-    ): HandCaptureVerification {
-        check(isDebugBuild) {
-            "ทดลองลดขั้นตรวจได้เฉพาะ Debug build"
-        }
-
-        return verifyInternal(
-            bitmap = bitmap,
-            additionalSearchMode =
-                HandAdditionalSearchMode.FOUR_REGIONS,
-            experiment = experiment
         )
     }
 
@@ -1281,7 +1236,6 @@ class HandFrameAnalyzer(
         error: Exception,
         requestId: Long = 0L
     ) {
-        captureRequested.set(false)
 
         Log.e(
             "HandCapture",
@@ -1386,7 +1340,6 @@ class HandFrameAnalyzer(
 
     fun stop() {
         stopped.set(true)
-        captureRequested.set(false)
     }
 
     override fun close() {

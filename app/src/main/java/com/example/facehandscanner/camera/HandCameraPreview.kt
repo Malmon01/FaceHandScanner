@@ -110,8 +110,6 @@ private data class DebugHandSample(
     val sensorNs: Long,
     val points: List<Pair<Float, Float>>,
     val palmWidthPx: Float,
-    val imageW: Int,
-    val imageH: Int
 )
 
 @Composable
@@ -205,7 +203,7 @@ fun HandCameraPreview(
                 if (palmAngleText.isNotEmpty()) palmAngleText
                 else "ค่ามุมประมาณ: รอวัด • เกณฑ์ทดลอง ${HandPalmAngleRules.MAX_TILT_DEGREES.toInt()}°"
             } else "", reserveAngleSpace = showPalmAngle)
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             AndroidView(
                 factory = { surfaceView },
                 modifier = Modifier.matchParentSize()
@@ -1254,7 +1252,7 @@ fun HandCameraPreview(
                         val palmWidth = hypot((points[1].first - points[4].first).toDouble(),
                             (points[1].second - points[4].second).toDouble()).toFloat()
                         debugHandSamples.addLast(DebugHandSample(result.analysisStartedAtMs, debugLastSnapSensorNs,
-                            points, palmWidth, result.imageWidth, result.imageHeight))
+                            points, palmWidth))
                         while (debugHandSamples.size > 6) debugHandSamples.removeFirst()
                     }
                     val steady = captureMotion.update(result, receivedAt)

@@ -131,26 +131,6 @@ internal object FaceBoxMapping {
     }
 }
 
-/** Step F3c-1 (log only): placement with the mapped MediaPipe box vs the ML Kit box, summarised every 2 s. */
-internal class FacePreviewBoxCompare {
-    private var since = 0L
-    private val pairs = mutableMapOf<String, Int>()
-    private var lastDiff = ""
-    fun observe(mlkit: FacePlacementStatus?, mesh: androidx.compose.ui.geometry.Rect?, mlkitFace: androidx.compose.ui.geometry.Rect?,
-                guide: androidx.compose.ui.geometry.Rect, continuing: Boolean, preview: androidx.compose.ui.geometry.Rect, now: Long) {
-        if (mlkit == null || mesh == null || mlkitFace == null) return
-        val alt = FacePlacementRules.assess(listOf(mesh), guide, continuing, preview)
-        val key = if (alt == mlkit) "same_$mlkit" else "${mlkit}_vs_$alt"
-        pairs[key] = (pairs[key] ?: 0) + 1
-        if (alt != mlkit) lastDiff = "mlkitW=%.2f meshW=%.2f mlkit=%s mesh=%s".format(mlkitFace.width / guide.width, mesh.width / guide.width, mlkitFace, mesh)
-        if (since == 0L) since = now
-        if (now - since >= 2000L) {
-            android.util.Log.i("FaceMeshShadow", "stage=preview_box_compare spanMs=${now - since} pairs=$pairs lastDiff=[$lastDiff] decisionUsed=false")
-            pairs.clear(); lastDiff = ""; since = now
-        }
-    }
-}
-
 /**
  * 2026-11-23 step F3c-3: MediaPipe has no tracking id, so the preview keeps one itself. The hold logic only needs to
  * know when the person in front of the camera changed: a new id when there is no previous face, the previous one is

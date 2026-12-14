@@ -132,7 +132,7 @@ object HandGuideGeometry {
 
             lineTo(x(0.41f), y(0.47f))
 
-            quadraticBezierTo(
+            quadraticTo(
                 x(0.42f), y(0.50f),
                 x(0.44f), y(0.47f)
             )
@@ -154,7 +154,7 @@ object HandGuideGeometry {
 
             lineTo(x(0.57f), y(0.46f))
 
-            quadraticBezierTo(
+            quadraticTo(
                 x(0.58f), y(0.49f),
                 x(0.60f), y(0.46f)
             )
@@ -176,7 +176,7 @@ object HandGuideGeometry {
 
             lineTo(x(0.72f), y(0.49f))
 
-            quadraticBezierTo(
+            quadraticTo(
                 x(0.72f), y(0.52f),
                 x(0.75f), y(0.50f)
             )
@@ -204,7 +204,7 @@ object HandGuideGeometry {
                 x(0.78f), y(0.87f)
             )
 
-            quadraticBezierTo(
+            quadraticTo(
                 x(0.74f), y(0.92f),
                 x(0.74f), y(1.00f)
             )
