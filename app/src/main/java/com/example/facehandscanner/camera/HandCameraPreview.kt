@@ -756,7 +756,13 @@ fun HandCameraPreview(
                         verification.status !=
                         HandCaptureStatus.PASSED_HAND_CHECKS
                     ) {
-                        finishCapture(HandCaptureFailureExplanation.describe(verification,"ภาพถ่ายจริง"))
+                        val backlight = if (bitmap != null && !bitmap.isRecycled) {
+                            runCatching { HandBacklightRules.measure(bitmap, verification.frame.handPoints.singleOrNull()) }.getOrNull()
+                        } else null
+                        backlight?.let {
+                            Log.i("HandBacklight", "status=${verification.status} clipped=%.1f palmMedian=${it.palmMedian} region=${it.region} backlit=${HandBacklightRules.isBacklit(it)}".format(java.util.Locale.US, it.clippedPercent))
+                        }
+                        finishCapture(HandBacklightRules.hintFor(verification.status, backlight)?.let { "ภาพถ่ายจริง: $it" } ?: HandCaptureFailureExplanation.describe(verification,"ภาพถ่ายจริง"))
                         return@captureResult
                     }
 

@@ -41,6 +41,13 @@ class HandCaptureFailureExplanationTest {
         assertTrue(help.contains("พื้นหลัง"))
         assertTrue(help.contains("ค้างนิ่ง"))
     }
+    @Test fun uncertainSingleClearFingerSuggestsTurningPalmTowardLight() {
+        val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.QUALITY_UNCERTAIN,
+            qualityDetail="วิธี=edge_recovery_v1 | นิ้วผ่าน=1, นิ้วรายละเอียดต่ำ=0 | วัดได้=4/4")
+        val text=HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง")
+        assertTrue(text.startsWith("ภาพถ่ายจริง: หันฝ่ามือเข้าหาแสง"))
+        assertTrue(text.contains("1 จาก 4 นิ้ว"))
+    }
     @Test fun palmDetailFailureIsNotConfusedWithAngleFailure() {
         val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.IMAGE_UNCLEAR,
             qualityDetail="รายละเอียดฝ่ามือไม่พอ variance=1.0")

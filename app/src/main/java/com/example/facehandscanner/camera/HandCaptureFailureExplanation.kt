@@ -21,7 +21,7 @@ internal object HandCaptureFailureExplanation {
         val detail=v.qualityDetail.orEmpty()
         if (v.status == HandCaptureStatus.QUALITY_UNCERTAIN) {
             val clear=Regex("นิ้วผ่าน=(\\d+)").find(detail)?.groupValues?.get(1)
-            if (clear!=null) return prefix + "วัดขอบนิ้วชัดได้ $clear จาก 4 นิ้ว ต้องได้อย่างน้อย 3 นิ้ว ลองใช้พื้นหลังสีต่างจากมือและค้างนิ่ง"
+            if (clear!=null) return prefix + "หันฝ่ามือเข้าหาแสง ให้เห็นขอบนิ้วชัด แล้วค้างนิ่ง (วัดขอบนิ้วชัดได้ $clear จาก 4 นิ้ว ต้องได้อย่างน้อย 3)"
             if (detail.contains("เล็กเกินไป")) return prefix + "ฝ่ามือเล็กเกินไปสำหรับวัดรายละเอียด ขยับเข้าใกล้โดยให้มืออยู่ครบในภาพ"
         }
         if (v.status == HandCaptureStatus.IMAGE_UNCLEAR && detail.contains("รายละเอียดฝ่ามือไม่พอ"))

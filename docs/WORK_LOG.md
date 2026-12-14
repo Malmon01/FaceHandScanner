@@ -1,3 +1,116 @@
+## 2026-12-14 — C1 step 2 phone test: backlight hint shows on every strong-shadow reject
+
+- Tecno, debug, front lens. Evidence: `build/palm-backlight-hint-20261214/` (clip_after.mp4, sheet.jpg, logcat.txt, stills/).
+- Strong shadow, light behind the hand: 5/5 rejected with "ภาพถ่ายจริง: หันฝ่ามือเข้าหาแสง ไฟอยู่ด้านหลังมือทำให้ฝ่ามือมืด"; the help screen shows the spec A light advice. Clipped 3.6–6.4%, palm median 51–94. Statuses: PALM_TOO_DARK 2, IMAGE_UNCLEAR 3.
+- One shadow shot had median 94, so the old limit of 90 would have missed it; 110 caught it.
+- Other rejects keep their own message: POSE_UNCERTAIN 1, IMAGE_UNCLEAR 2, all `backlit=false` (clipped 0.0%). Lit shots: 2/2 saved (face guard 0 faces).
+- Note: the POSE_UNCERTAIN shot had median 104 with no light in the frame; only the clipped check kept it out. One phone, one person so far.
+
+## 2026-12-14 — C1 step 2: backlight hint shown on the palm photo
+
+- Approved by the user. Spec: [TASK_2026-12-11_palm_backlight_hint.md](project/codex/TASK_2026-12-11_palm_backlight_hint.md), section "Step 2 as approved on 2026-12-14". Codex edited; Claude reviewed every line.
+- `HandBacklightRules`: `MAX_PALM_MEDIAN` 90 → 110, `HINT`, `hintFor(status, reading)`. Only NOT_PALM, UNKNOWN_SIDE, PALM_TOO_DARK, QUALITY_UNCERTAIN and IMAGE_UNCLEAR get the hint. `HandCameraPreview` shows "ภาพถ่ายจริง: หันฝ่ามือเข้าหาแสง ไฟอยู่ด้านหลังมือทำให้ฝ่ามือมืด" when backlit; the log line is kept.
+- Checks: unit tests 634/634, release compile, debug and release builds OK. Debug installed on the Tecno; logcat buffer set to 16 MB.
+- Rollback: `rollback/before-palm-backlight-hint-20261214/`. Codex log: `build/palm-backlight-hint-20261214/`.
+- Remaining: phone test (shadow shots show the hint; other rejects keep their messages; lit shots save).
+
+## 2026-12-14 — C1 step 1 phone test: backlight log separates shadow shots
+
+- Tecno, debug build with the `HandBacklight` log; user shot 13 palm photos (front lens). Evidence: `build/palm-backlight-log-20261214/` (clip.mp4, stills/, backlight_lines.txt, sheet.jpg).
+- Strong shadow, light behind the hand: 4 rejected (PALM_TOO_DARK 2, QUALITY_UNCERTAIN 1, IMAGE_UNCLEAR 1), all `backlit=true` with clipped 4.3–5.4% and palm median 57–88. 1 more shadow shot was saved, so it has no log line and shows no message.
+- Other rejects (1 blur/POSE_UNCERTAIN, 4 IMAGE_UNCLEAR with movement): all `backlit=false`, clipped 0.0%, palm median 130–193. Lit shots: 3 saved.
+- 0 false hints, 0 missed shadow rejects. Palm median 88 is close to the 90 limit; step 2 proposes raising it to 110 (still below the lowest other reject at 130).
+- Logcat ring buffer had already dropped these lines; they were read from each still's .log.txt instead.
+- Remaining: step 2 (show the message) needs approval.
+
+## 2026-12-12 · Daily summary for 12-11 written
+
+- [DAILY_SUMMARY_2026-12-11.md](project/DAILY_SUMMARY_2026-12-11.md) (with clip paths) and [DAILY_REPORT_2026-12-11_send.md](project/DAILY_REPORT_2026-12-11_send.md) (ready to send to P'Off). The report includes one decision for P'Off: keep the ≥720 px palm crop, or narrow it to the hand.
+
+## 2026-12-11 · Palm backlight C1 step 1 built (log only)
+
+- **Change:** [TASK_2026-12-11_palm_backlight_hint.md](project/codex/TASK_2026-12-11_palm_backlight_hint.md) step 1.
+  - New `HandBacklightRules`: clipped % on a 64×64 grid, and the palm median on a 16×16 grid inside the landmark palm box or the image centre.
+  - On every rejected photo, log `HandBacklight status= clipped= palmMedian= region= backlit=` (all builds).
+  - No message or decision changed. Written by Codex, reviewed by Claude.
+  - Backup: `rollback/before-palm-backlight-log-20261211/`.
+- **Verified:** unit tests 630/630 pass; release compile, debug and release builds OK. The phone was disconnected, so the debug build is not installed yet.
+- **Still to check:** the phone run — 5 strong-shadow, 5 other rejections, 3 lit shots. Then set the thresholds for step 2.
+
+## 2026-12-11 · Palm shadow: spec C1 written (backlight hint, 2 steps)
+
+- **Spec:** [TASK_2026-12-11_palm_backlight_hint.md](project/codex/TASK_2026-12-11_palm_backlight_hint.md).
+- **Step 1:** log only. On every rejected photo, log `HandBacklight`: the % of clipped pixels, the palm median (landmark palm box, or the image centre) and `backlit`.
+- **Step 2:** only after step 1 data. If backlit and the status is `NOT_PALM`, `UNKNOWN_SIDE`, `PALM_TOO_DARK`, `QUALITY_UNCERTAIN` or `IMAGE_UNCLEAR`, show "หันฝ่ามือเข้าหาแสง ไฟอยู่ด้านหลังมือทำให้ฝ่ามือมืด". Pose statuses keep their own message.
+- **Still to do:** user approval of step 1.
+
+## 2026-12-11 · Palm shadow: study of the messages for a strong shadow (no code change)
+
+- **Data:** 168 hand stills that the debug app kept (114 saved, 54 rejected; 11-30 to 12-11), pulled to `build/palm-shadow-study-20261211/stills/`. Metrics: `shadow_metrics.csv`, script `shadow.py`.
+  - Per still: median brightness of the palm area in the guide centre, and the % of pixels ≥ 250 (a light source in the frame).
+- **Result:**
+  - The 4 strong-shadow rejects today (`NOT_PALM` 1, `UNKNOWN_SIDE` 2, `PALM_TOO_DARK` 1) all have a light in the frame (3.6–5.6%) **and** a dark centre (75–84).
+  - None of the other 50 rejections has a light in the frame (0%). So a "light in frame + dark centre" hint would have changed only those 4 messages.
+  - The 2 mild-shadow shots that saved (16:27) also have a light in the frame (4.4–4.7%), but a brighter centre (101–109).
+  - The 12-09 shadow shots (finger-edge rejects) have **no** clipped light (0%), so this sign does not cover every shadow case. Spec A still covers those.
+- **Limits:** only 4 positive cases, from one person, one room and one phone.
+- **Options:**
+  - **C1:** on a rejected photo, if ≥ 1% of pixels are ≥ 250 and the palm-centre median is < 90 → show "หันฝ่ามือเข้าหาแสง…" instead of the status text. Needs a small measurement on the photo, plus a log first.
+  - **C2:** text only. Add "และหันเข้าหาแสง" to the `NOT_PALM` and `UNKNOWN_SIDE` messages, always.
+
+## 2026-12-11 · Palm light message: second "after" clip — a strong shadow trips other rules first
+
+- **Clip and log:** `build/palm-light-message-20261211/` (clip_after2.mp4, after2_logcat.txt, frames2/). Debug build, front camera, ceiling light directly behind the hand.
+- **Photo results in shadow (5 shots):**
+
+| Status | Count | Shown | Light mentioned? |
+|---|---|---|---|
+| `NOT_PALM` | 1 | "กรุณาหันฝ่ามือเข้าหากล้อง" (the palm *was* facing the camera) | No |
+| `PALM_TOO_DARK` | 1 | Palm mean 59; the message itself is correct | Yes |
+| `UNKNOWN_SIDE` | 2 | "ยังแยกข้างมือไม่ได้ กรุณาหันฝ่ามือให้ชัดเจน" | No |
+| `IMAGE_UNCLEAR` | 1 | — | — |
+
+  After that, the palm was turned to the light and the shot saved (4/4 fingers).
+- **Takeaway:** the finger-edge message (spec A) covers only mild shadow: 1–2 of 4 fingers on 12-09, and 3 of 4 (pass) on the first clip today. A stronger shadow is rejected earlier, by the side and back-of-hand checks. Their messages do not mention light, and `NOT_PALM` is misleading here.
+  - Spec A is verified by unit tests only; it has not yet appeared on the phone.
+- **Still to do:** decide whether to extend the light hint to `NOT_PALM` / `UNKNOWN_SIDE` (a new study is needed: those paths do not measure palm light today).
+
+## 2026-12-11 · Palm light message: first "after" clip did not trigger the message
+
+- **Clip and log:** `build/palm-light-message-20261211/` (clip_after.mp4, after_logcat.txt, frames/grid.jpg). Debug build, front camera, back of the hand toward the ceiling light.
+- **Result:** both shadowed shots **passed** with 3 of 4 clear fingers (the minimum is 3). Palm mean 97–101. So the rejection, and with it the new message, did not occur.
+  - On 12-09 the same setup gave 1–2 of 4. Today's shadow was weaker.
+- **The message itself is unit-tested only so far** (626/626).
+- **Still to check:** a stronger shadow (hand closer under the light, with the light directly behind the hand) to show the message on the phone, then Release.
+
+## 2026-12-11 · Palm shadow message: spec A built (text only)
+
+- **Change:** [TASK_2026-12-11_palm_light_message.md](project/codex/TASK_2026-12-11_palm_light_message.md).
+  - The finger-edge rejection now reads "หันฝ่ามือเข้าหาแสง ให้เห็นขอบนิ้วชัด แล้วค้างนิ่ง (วัดขอบนิ้วชัดได้ X จาก 4 นิ้ว ต้องได้อย่างน้อย 3)".
+  - New help branch "เข้าหาแสง", placed before the tilt branch.
+  - Codex wrote it as minimal edits (no re-encoding this time); Claude reviewed every line.
+  - Backup: `rollback/before-palm-light-message-20261211/`.
+- **Verified:** unit tests 626/626 pass; release compile, debug and release builds OK. The debug build is installed on the Tecno.
+- **Still to check:** the "after" clip (palm in shadow, then toward the light), then Release. No "before" clip was recorded; the 12-09 log stands in as the "before" evidence.
+
+## 2026-12-11 · Palm shadow message: spec A written (text only)
+
+- **Spec:** [TASK_2026-12-11_palm_light_message.md](project/codex/TASK_2026-12-11_palm_light_message.md).
+  - The finger-edge rejection now reads "หันฝ่ามือเข้าหาแสง ให้เห็นขอบนิ้วชัด แล้วค้างนิ่ง (วัดขอบนิ้วชัดได้ X จาก 4 นิ้ว…)".
+  - A new help branch is placed before the tilt branch.
+  - Pass and fail decisions are unchanged.
+- **Still to do:** user approval, then a "before" clip (palm in shadow / toward the light).
+
+## 2026-12-11 · Palm shadow message: study (no code change)
+
+- **Data:** 12-09 log (`build/face-photo-fps-real-20261209/debug_logcat.txt`), 19 palm photos.
+- **Finding 1:** a shadowed palm is not dark in the photo. Auto-exposure brightens it: palm mean 121–139 when rejected, against the dark limit of 65. So `PALM_TOO_DARK` cannot catch it, and palm brightness alone cannot tell shadow from another cause (shots at a mean of about 100 both passed and failed).
+- **Finding 2:** the rejection is `QUALITY_UNCERTAIN` (1–2 of 4 fingers with clear edges). The headline says "ลองใช้พื้นหลังสีต่างจากมือและค้างนิ่ง", which does not mention light. The help text does say "เพิ่มแสงด้านหน้า", but last.
+- **Options:**
+  - **A:** reorder the headline and help text so light comes first. Always shown, no detection.
+  - **B:** measure the background brightness next to the palm and show "หันฝ่ามือเข้าหาแสง" only when the background is much brighter. Log first, then gate.
+- **Still to do:** the user picks an option, then a "before" clip.
+
 ## 2026-12-11 · Palm face reject (spec B): Release check passes
 
 - **Clip and log:** `build/palm-face-reject-release-20261211/` (clip.mp4, logcat.txt, frames/grid.jpg). Release APK installed 15:21, not debuggable, Tecno front camera.
