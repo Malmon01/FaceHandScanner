@@ -1,3 +1,11 @@
+## 2026-12-15 · Palm crop question decided (no code change)
+
+- The 12-11 question "≥720 px crop or hand-only crop" was decided without P'Off: keep the current ≥720 px crop and reshoot when a face is detected. P'Off's confirmed rule (11-12) says saved files must be ≥720 px, and a hand-only crop would fall below that. The line was removed from the backlog in [DAILY_SUMMARY_2026-12-14.md](project/DAILY_SUMMARY_2026-12-14.md). The memory "decide before asking P'Off" gained this case.
+
+## 2026-12-14 · Daily summary for 12-14 written
+
+- [DAILY_SUMMARY_2026-12-14.md](project/DAILY_SUMMARY_2026-12-14.md) and [DAILY_REPORT_2026-12-14_send.md](project/DAILY_REPORT_2026-12-14_send.md) (ready to send to P'Off). Clips: `build/report-20261214/` (A1/A2 labelled before/after, B Release).
+
 ## 2026-12-14 — Code clean-up from the audit (no behaviour change)
 
 - Approved ("เริ่มทำต่อเลย"). Spec: [TASK_2026-12-14_cleanup.md](project/codex/TASK_2026-12-14_cleanup.md). Codex edited and Claude reviewed every line. Claude also removed `HandFrameAnalyzer.isDebugBuild`, which became unused.
