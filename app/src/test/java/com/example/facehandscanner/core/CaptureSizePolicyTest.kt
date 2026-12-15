@@ -33,8 +33,8 @@ class CaptureSizePolicyTest {
         // Already large enough: unchanged.
         assertArrayEquals(intArrayOf(10, 20, 900, 1100), CaptureSizePolicy.widenCrop(10, 20, 900, 1100, 1200, 1600))
     }
-    @Test fun sizeMinimumsAreComfortableAgain() {
-        assertEquals(0.60f, FaceGuideGeometry.minWidthRatio(), 1e-6f)
+    @Test fun faceMinimumIsLargeEnoughToBeSharp() {
+        assertEquals(0.75f, FaceGuideGeometry.minWidthRatio(), 1e-6f)
         assertEquals(0.50f, HandCaptureRules.minHandSpanRatio(), 1e-6f)
     }
     @Test fun aSquareFaceCanAlwaysReachReady() {
@@ -48,5 +48,15 @@ class CaptureSizePolicyTest {
         assertEquals(FacePlacementStatus.TOO_FAR, FacePlacementRules.assess(listOf(square(min - 0.005f)), guide))
         // A logged face that the 2026-11-13 first pass called TOO_FAR (width 0.848, height 0.628) passes.
         assertEquals(FacePlacementStatus.READY, FacePlacementRules.assess(listOf(Rect(151.3f, 429.2f, 548.6f, 826.2f)), guide))
+    }
+    @Test fun armLengthSquareFaceIsTooFarButComfortableDistanceIsReady() {
+        val guide = Rect(106.2f, 288.7f, 574.8f, 921.3f) // logged PreviewView guide, 468.6 x 632.6
+        fun square(widthRatio: Float): Rect {
+            val s = guide.width * widthRatio
+            return Rect(guide.center.x - s / 2, guide.center.y - s / 2,
+                guide.center.x + s / 2, guide.center.y + s / 2)
+        }
+        assertEquals(FacePlacementStatus.TOO_FAR, FacePlacementRules.assess(listOf(square(0.68f)), guide))
+        assertEquals(FacePlacementStatus.READY, FacePlacementRules.assess(listOf(square(0.80f)), guide))
     }
 }

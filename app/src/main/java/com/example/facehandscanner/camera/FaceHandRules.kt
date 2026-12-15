@@ -12,6 +12,8 @@ internal object FaceHandRules {
     const val ERROR = "ตรวจมือบริเวณใบหน้าไม่สำเร็จ กรุณาลองใหม่"
     // New proximity policy, not a skin-overlap classifier: relative to each region, never pixels.
     const val MARGIN_RATIO = 0.10
+    // Ear false positives are 0.22–0.25× face width; real near-face hands were 0.71–1.24×.
+    const val MIN_HAND_TO_FACE_RATIO = 0.45
     data class Box(val left: Double,val top: Double,val right: Double,val bottom: Double) {
         fun valid() = listOf(left,top,right,bottom).all { it.isFinite() && it in -4.0..4.0 } && right>left && bottom>top
         fun contains(p: FaceHandPoint) = p.x in left..right && p.y in top..bottom
@@ -47,7 +49,8 @@ internal object FaceHandRules {
         }
         return inside
     }
-    fun assess(scan: FaceHandScan?,face: Box?,guide: Box?,onNear: ((String)->Unit)? = null): Decision {
+    fun assess(scan: FaceHandScan?,face: Box?,guide: Box?,onNear: ((String)->Unit)? = null,
+        onIgnored: ((String)->Unit)? = null): Decision {
         fun missing(reason: String)=Decision(State.UNAVAILABLE,reason)
         if(scan==null) return missing("hand_pending")
         if(scan.status!=FaceHandScanStatus.AVAILABLE) return missing(scan.reason)
@@ -57,6 +60,14 @@ internal object FaceHandRules {
         val zone=face.expanded()
         if(!zone.valid()) return missing("empty_protected_region")
         for((handIndex,hand) in scan.hands.withIndex()) {
+            val minX=hand.minOf { it.x };val maxX=hand.maxOf { it.x }
+            val minY=hand.minOf { it.y };val maxY=hand.maxOf { it.y }
+            val handW=(maxX-minX)*scan.width;val handH=(maxY-minY)*scan.height
+            val faceW=(face.right-face.left)*scan.width
+            if(maxOf(handW,handH)<MIN_HAND_TO_FACE_RATIO*faceW) {
+                onIgnored?.invoke("handIndex=$handIndex handBox=${handW}x${handH}px faceW=${faceW}px ratio=${maxOf(handW,handH)/faceW} min=$MIN_HAND_TO_FACE_RATIO")
+                continue
+            }
             val corners=zone.corners()
             val palm=listOf(0,1,5,9,13,17).map(hand::get)
             if(hand.any(zone::contains) || edges.any { (a,b) ->

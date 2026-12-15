@@ -1,3 +1,87 @@
+## 2026-12-15 · Face: combined phone test of distance, ear and dark-room fixes
+
+- **Clip:** user, Tecno debug, 16:36–16:40. Files: `build/face-min-size-20261215/clip_combined.mp4`, `sheet_combined.png`, `ear_logcat.txt`.
+- **Normal light, ear visible:** 14 shots.
+  - 10 saved (748×1105 to 801×1206).
+  - 1 "จัดใบหน้าให้เห็นครบ" (first shot).
+  - 1 "ปัดผมที่บังตา" (fringe, correct per policy).
+  - 0 false "นำมือออก". There were no `hand_jpeg_ignored_small` events: the ear was never detected as a hand this time, so the ear filter ran on the phone only through its unit tests.
+- **Hand on the cheek:** rejected "กรุณานำมือออกจากบริเวณใบหน้า" (16:39:22, real hand). With the hand held in front of the face, the preview did not shoot (placement messages) and it shot after the hand moved away. The live preview hand check is off by design (`handPreview=false`).
+- **Arm's length:** "ขยับเข้าใกล้กล้องอีกเล็กน้อย" (02:46).
+- **Lights off:** "แสงน้อย หรือมีสิ่งปิดหน้า" (TOO_DARK, p90 27–54), never "ย้อนแสง". The room was pitch dark, so the old p90 rule caught it before the new 1.2 ratio. The new branch was not exercised on the phone.
+- **Real backlight (bright light behind):** preview BACKLIT, ratio 1.59–1.85. Photos 2/2 rejected "แสงด้านหลังแรงกว่าใบหน้า". This is correct and unchanged.
+- **Still to check:** a dim, not pitch-dark room (like 12-09: ratio 1.14, p90 116) for the new ratio branch, and a case where the ear is detected as a hand.
+
+## 2026-12-15 · Face: dark room says "ใบหน้ามืดเกินไป" instead of "ย้อนแสง" (approved "อนุมัติแก้ห้องมืด")
+
+- **Spec:** [TASK_2026-12-15_face_dark_room.md](project/codex/TASK_2026-12-15_face_dark_room.md). Codex edited; Claude reviewed every line.
+- **Change:** `FaceLightingRules.MIN_BACKLIT_SURROUND_RATIO = 1.2`. When the backlit condition holds but the surround is less than 1.2 × the face mean, the result is TOO_DARK instead of BACKLIT. Both block the shot; only the message changes.
+  - Dark room on 12-09: ×1.14.
+  - Labelled backlit: ×1.26, ×1.35 and ×1.56.
+- **Tests:**
+  - `spreadBoundary` now uses bg 130.
+  - New `darkRoomWithSlightlyBrighterSurroundIsTooDarkNotBacklit`. The BACKLIT side of the boundary is 120.01, because 100 × 1.2f is just above 120 in float.
+- **Checks:** unit tests 643/643, Release compiles, lint 0 errors. Debug installed on Tecno together with the ear and distance fixes. Logcat continues in `build/face-min-size-20261215/ear_logcat.txt`.
+- **Backup:** `rollback/before-face-dark-room-20261215/`.
+- **Still to check:** one combined phone clip covering the ear, a hand near the face, arm's length, a dark room and a real backlight. The 1.2 limit is close to the 1.26 backlit case.
+
+## 2026-12-15 · Face: ignore ear-sized "hands" (approved "อนุมัติแก้หู")
+
+- **Spec:** [TASK_2026-12-15_face_ear_hand.md](project/codex/TASK_2026-12-15_face_ear_hand.md). Codex edited; Claude reviewed every line.
+- **Change:**
+  - `FaceHandRules.MIN_HAND_TO_FACE_RATIO = 0.45`. `assess` now skips a detected hand whose box long side (px) is below 0.45 × face width (px), for both the face-margin and oval checks, and reports it through the new `onIgnored`.
+  - `FaceCaptureProcessor` logs `hand_jpeg_ignored_small`.
+  - The live preview (`CameraPreview.kt:181`) uses the same rule.
+- **Tests:**
+  - New `earSizedHandOnFaceEdgeIsIgnored`: the logged ear gives CLEAR.
+  - New `realHandSizeNearFaceIsStillBlocked`: the same points scaled to 0.75 × face give NEAR.
+  - Codex's spread-out test hand broke 3 geometry tests. Claude rewrote the helper as a 0.2-long hand that runs outward from the guide centre. All existing intents are kept.
+- **Checks:** unit tests 642/642, Release compiles, lint 0 errors. Debug installed on Tecno 14:45. Logcat: `build/face-min-size-20261215/ear_logcat.txt`.
+- **Backup:** `rollback/before-face-ear-hand-20261215/`.
+- **Still to check:**
+  - phone clip: ear no longer rejects, and a hand on the cheek or near the face is still rejected
+  - only 5 real-hand cases support the 0.45 limit
+
+## 2026-12-15 · Face: minimum face size 0.60 → 0.75 (approved "อนุมัติ A")
+
+- **Spec:** [TASK_2026-12-15_face_min_size.md](project/codex/TASK_2026-12-15_face_min_size.md). Codex edited; Claude reviewed every line.
+- **Change:** `FaceGuideGeometry.MIN_WIDTH_RATIO` 0.60 → 0.75. `TARGET_WIDTH_RATIO` 0.72 → 0.82, so the target face stays inside the READY range; it is used only by `faceTarget`/`eyeBandY` and tests. The oval, the messages and the other limits are unchanged. A face below 0.75 now gets the existing "ขยับเข้าใกล้กล้องอีกเล็กน้อย".
+- **Tests:**
+  - New `armLengthSquareFaceIsTooFarButComfortableDistanceIsReady` (0.68 gives TOO_FAR, 0.80 gives READY).
+  - `CaptureSizePolicyTest` now expects 0.75.
+  - Claude moved the 60/59.9 boundary in `FacePlacementGuidanceTest` to 75/74.9 (Codex missed it).
+- **Checks:** unit tests 640/640, Release Kotlin compiles, lint 0 errors. Debug installed on Tecno 13:49. Logcat: `build/face-min-size-20261215/after_logcat.txt`.
+- **Backup:** `rollback/before-face-min-size-20261215/`.
+- **After clip** (user, 14:26–14:28; `build/face-min-size-20261215/clip_after.mp4`, `sheet_after.png`, `after_logcat.txt`):
+  - **Distance works.** At arm's length the app showed "ขยับเข้าใกล้กล้องอีกเล็กน้อย" and did not shoot (00:09, 00:25, 00:43). There were no "ไม่ชัด" rejects.
+  - 8 shots: 2 saved (850×1276, 747×1122), 1 "ปัดผมที่บังตา" (fringe), and **5 "กรุณานำมือออกจากบริเวณใบหน้า" with no hand in view**.
+- **New problem found: the ear is read as a hand.**
+  - In all 5 rejects the hand detector returned a tiny box (33–48 × 104–117 px) on the right ear (`rejected/hand_box.png`).
+  - Hand box max side ÷ face width: ear 0.22–0.25. Real hands in earlier logs: 0.71–1.24 (5 cases from 11-18 to 11-25).
+  - Probably more frequent now that the face is bigger. Not proven: no ear-as-hand case was found in earlier logs.
+- **Not committed.** Proposed fix: in `FaceHandRules.assess`, ignore a detected hand whose box is smaller than 0.45 × face width, and log it. This waits for approval.
+
+
+## 2026-12-15 · Face too far: study (no code change)
+
+- **Data:** 135 face photos from 12-09. For each photo, the preview `widthRatio` logged last before it (face box width ÷ oval width) was matched to it. Script: `build/face-distance-20261215/ratio_vs_width.py`. Output: `ratio_width.csv`.
+- **Result at 1/25 s (sharpness pass = score ≥90):**
+
+  | widthRatio | Pass |
+  |---|---|
+  | 0.60–0.70 | 3/22 |
+  | 0.70–0.75 | 3/10 |
+  | 0.75–0.90 | 31/37 |
+
+  The ratio tracks the face width in the photo closely (0.60 ≈ 350 px, 0.80 ≈ 460 px).
+- **Cause:** `FaceGuideGeometry.MIN_WIDTH_RATIO = 0.60` lets the preview say READY at arm's length, so the shot then fails "ไม่ชัด".
+- **Proposed:** raise the minimum to 0.75. The existing "ขยับเข้าใกล้กล้องอีกเล็กน้อย" message would then show. This waits for the before clip and for approval.
+- **Before clip** (user, Tecno, current app; `build/face-distance-20261215/clip_before.mp4`, `sheet_before.png`, `sheet_far.png`):
+  - Arm's length, 4 shots: 2 passed (720×837 and 720×829, crop widened around a small face) and 2 were rejected "ภาพใบหน้ายังไม่ชัด" (00:19, 00:25).
+  - Closer, 4 shots: 4/4 saved (790×1169, 747×1137, 720×1073, 779×1172).
+  - No logcat: adb showed `unauthorized`.
+- **Still to check:** one person, one phone and a ceiling light only.
+
 ## 2026-12-15 · Palm crop question decided (no code change)
 
 - The 12-11 question "≥720 px crop or hand-only crop" was decided without P'Off: keep the current ≥720 px crop and reshoot when a face is detected. P'Off's confirmed rule (11-12) says saved files must be ≥720 px, and a hand-only crop would fall below that. The line was removed from the backlog in [DAILY_SUMMARY_2026-12-14.md](project/DAILY_SUMMARY_2026-12-14.md). The memory "decide before asking P'Off" gained this case.

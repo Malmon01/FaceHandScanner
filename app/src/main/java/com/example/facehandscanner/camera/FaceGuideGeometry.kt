@@ -55,10 +55,11 @@ object FaceGuideGeometry {
 
     const val CONTINUING_SIZE_SLACK = 0.04f
     const val CONTINUING_CENTER_SLACK = 0.02f
-    const val TARGET_WIDTH_RATIO = 0.72f
+    // Keep the target inside the READY width range (0.75–0.95), since size is checked before centering.
+    const val TARGET_WIDTH_RATIO = 0.82f
     const val TARGET_HEIGHT_RATIO = 0.76f
-    // Back to the pre-2026-11-13 width: the 720 px saved size is reached by widening the crop, not by moving closer.
-    const val MIN_WIDTH_RATIO = 0.60f
+    // 2026-12-15 arm's-length shots often failed sharpness: 0.60–0.70 passed 3/22, versus 31/37 at 0.75–0.90.
+    const val MIN_WIDTH_RATIO = 0.75f
     /**
      * 2026-11-23: the user had to stretch the arm fully on Tecno Spark 40 5G: of 471 live preview frames none was
      * "too far", 126 were "too close" (0.86-1.40) and READY sat at 0.81-0.87, right under the old 0.86 limit.

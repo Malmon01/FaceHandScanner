@@ -17,16 +17,44 @@ class FaceHandRulesTest {
     private val sample=FaceHoldSample(.5f,.5f,.3f,.4f,1)
     private fun scan(hands: List<List<FaceHandPoint>> = emptyList())=
         FaceHandScan(1,1000,640,480,FaceHandScanStatus.AVAILABLE,hands,"completed")
-    private fun hand(x: Double,y: Double)=List(21) { FaceHandPoint(x,y) }
+    // A real-size hand (span 0.2, >= MIN_HAND_TO_FACE_RATIO of the test face) whose wrist is at (x,y) and whose
+    // other points run straight outward, away from the guide centre, so the size never adds zone contact.
+    private fun hand(x: Double,y: Double): List<FaceHandPoint> {
+        val dx=x-.5;val dy=y-.45;val len=kotlin.math.hypot(dx,dy)
+        val ux=if(len==0.0) 1.0 else dx/len;val uy=if(len==0.0) 0.0 else dy/len
+        return List(21) { i -> FaceHandPoint(x+ux*.2*i/20,y+uy*.2*i/20) }
+    }
     @Test fun diagnosticZonesDoNotChangeDecisions() {
         for((point,zone) in listOf((.5 to .5) to "face_margin",(.33 to .45) to "guide_oval",(.1 to .9) to null)) {
             val input=scan(listOf(hand(point.first,point.second)))
             val logs=mutableListOf<String>()
-            assertEquals(FaceHandRules.assess(input,face,guide),FaceHandRules.assess(input,face,guide) { logs+=it })
+            assertEquals(FaceHandRules.assess(input,face,guide),FaceHandRules.assess(input,face,guide,onNear = { logs+=it }))
             if(zone==null) assertTrue(logs.isEmpty()) else {
                 assertEquals(1,logs.size);assertTrue(logs.single().contains("zone=$zone "))
             }
         }
+    }
+    private val loggedEar = listOf(
+        .6789182 to .5517008,.6895878 to .5314092,.6974016 to .5129146,.7029533 to .5011241,.7067516 to .4982960,
+        .6944226 to .5248258,.6960745 to .5118789,.6991221 to .5043580,.7005692 to .5015827,.6926199 to .5367482,
+        .6921297 to .5295811,.6919846 to .5244741,.6903296 to .5217640,.6898471 to .5500961,.6876437 to .5520717,
+        .6858132 to .5496581,.6840864 to .5460477,.6884660 to .5636509,.6851238 to .5712717,.6827670 to .5690708,
+        .6827887 to .5634107
+    ).map { FaceHandPoint(it.first,it.second) }
+    private val loggedFace=FaceHandRules.Box(.30916666666666665,.34,.7008333333333333,.738125)
+    private val loggedGuide=FaceHandRules.Box(.165,.16081249237060546,.835,.8391874694824218)
+    @Test fun earSizedHandOnFaceEdgeIsIgnored() {
+        val ignored=mutableListOf<String>();val nearLogs=mutableListOf<String>()
+        val result=FaceHandRules.assess(scan(listOf(loggedEar)).copy(width=1200,height=1600),loggedFace,loggedGuide,
+            onNear={ nearLogs+=it },onIgnored={ ignored+=it })
+        assertEquals(FaceHandRules.State.CLEAR,result.state)
+        assertEquals("detected_hands_outside_face_vicinity",result.reason)
+        assertEquals(1,ignored.size);assertTrue(nearLogs.isEmpty())
+    }
+    @Test fun realHandSizeNearFaceIsStillBlocked() {
+        val anchor=loggedEar.first()
+        val hand=loggedEar.map { FaceHandPoint(anchor.x+(it.x-anchor.x)*3.0,anchor.y+(it.y-anchor.y)*3.0) }
+        assertEquals(FaceHandRules.State.NEAR,FaceHandRules.assess(scan(listOf(hand)).copy(width=1200,height=1600),loggedFace,loggedGuide).state)
     }
     private fun frame(at: Long,seq: Long=at,decision: FaceHandRules.Decision=clear)=
         FaceShutterFrame(seq,at,pose,true,true,FaceHandRules.Permit(seq,at,decision),true)

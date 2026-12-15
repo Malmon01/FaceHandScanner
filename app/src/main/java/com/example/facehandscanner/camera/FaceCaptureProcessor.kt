@@ -239,9 +239,11 @@ internal class FaceCaptureProcessor : AutoCloseable {
                     "space=upright_full_image_normalized input=${image.width}x${image.height} viewport=$viewport face=$faceZone expandedFace=${faceZone.expanded()} guide=$guideZone hands=${scan.hands.size} " +
                         "landmarks=${scan.hands.mapIndexed { index,points -> "$index:"+points.mapIndexed { i,p -> "$i:${p.x},${p.y}" } }} mirrorApplied=false decisionUsed=false"
                 }
-                val decision=FaceHandRules.assess(scan,faceZone,guideZone) { detail ->
+                val decision=FaceHandRules.assess(scan,faceZone,guideZone,onNear = { detail ->
                     trace?.event("hand_jpeg_near_geometry") { "$detail space=upright_full_image_normalized input=${image.width}x${image.height} viewport=$viewport mirrorApplied=false decisionUsed=false" }
-                }
+                },onIgnored = { detail ->
+                    trace?.event("hand_jpeg_ignored_small") { "$detail input=${image.width}x${image.height}" }
+                })
                 trace?.event("hand_jpeg_decision") { "result=${decision.state} reason=${decision.reason} space=upright_full_image_normalized marginRatio=${FaceHandRules.MARGIN_RATIO}" }
                 decision
             }, { Unit }) } catch (rejected: FacePhotoRejected) {

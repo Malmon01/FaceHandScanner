@@ -60,8 +60,8 @@ class FacePlacementGuidanceTest {
     @Test fun boundaryTextCanSettleWithoutChangingPlacementThresholds() {
         val g=Rect(0f,0f,100f,100f)
         fun face(w:Float)=Rect(50-w/2,12f,50+w/2,88f)
-        assertEquals(FacePlacementStatus.READY,FacePlacementRules.assess(listOf(face(60f)),g))
-        assertEquals(FacePlacementStatus.TOO_FAR,FacePlacementRules.assess(listOf(face(59.9f)),g))
+        assertEquals(FacePlacementStatus.READY,FacePlacementRules.assess(listOf(face(75f)),g))
+        assertEquals(FacePlacementStatus.TOO_FAR,FacePlacementRules.assess(listOf(face(74.9f)),g))
         assertEquals(FacePlacementStatus.READY,FacePlacementRules.assess(listOf(face(95f)),g))
         assertEquals(FacePlacementStatus.TOO_CLOSE,FacePlacementRules.assess(listOf(face(95.1f)),g))
         val p=FaceGuidancePresenter();p.update(hint(FacePlacementStatus.TOO_FAR).text,1000)

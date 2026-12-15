@@ -16,6 +16,9 @@ object FaceLightingRules {
     // face highlights (p90) and haze by the face's own spread (p90-p10) when the surround is brighter.
     const val MIN_HIGHLIGHT = 110
     const val MIN_SPREAD = 70
+    // Dark room data (2026-12-09): face mean 79 vs surround 90 (1.14x) was called backlit;
+    // real backlit cases were 1.26x, 1.35x (Redmi 9C) and 1.56x (white wall).
+    const val MIN_BACKLIT_SURROUND_RATIO = 1.2f
     // 2026-11-23 (user approved option A, build/d3-20261123): backlit also needs a dim face. Real backlit/hazy faces
     // (Redmi 9C 11-19) had p90 107-129; evenly lit bright faces on a light wall (Tecno, 14 shots) had p90 161-179 and
     // spread 52-69, and were wrongly rejected. ISO/IEC 29794-5 counts even illumination as good, not bad.
@@ -41,7 +44,11 @@ object FaceLightingRules {
         // Haze / backlight: a flat, grey face against a brighter surround. A flat face on a darker
         // studio background (e.g. hijab_pexels_34870036, spread 59) is not rejected.
         if (background != null && study.p90 - study.p10 < MIN_SPREAD && background > mean && study.p90 < MAX_BACKLIT_HIGHLIGHT) {
-            return FaceLightingStatus.BACKLIT
+            return if (background >= mean * MIN_BACKLIT_SURROUND_RATIO) {
+                FaceLightingStatus.BACKLIT
+            } else {
+                FaceLightingStatus.TOO_DARK
+            }
         }
         if (mean > MAX_MEAN || bright >= MAX_BRIGHT_RATIO) {
             return FaceLightingStatus.TOO_BRIGHT

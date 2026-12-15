@@ -37,8 +37,15 @@ class FaceLightingRulesTest {
     }
 
     @Test fun spreadBoundary() {
-        assertEquals(FaceLightingStatus.BACKLIT,assess(m(mean=100f,bg=101f,p10=50,p90=119)))
-        assertEquals(FaceLightingStatus.READY,assess(m(mean=100f,bg=101f,p10=50,p90=120)))
+        assertEquals(FaceLightingStatus.BACKLIT,assess(m(mean=100f,bg=130f,p10=50,p90=119)))
+        assertEquals(FaceLightingStatus.READY,assess(m(mean=100f,bg=130f,p10=50,p90=120)))
+    }
+
+    @Test fun darkRoomWithSlightlyBrighterSurroundIsTooDarkNotBacklit() {
+        assertEquals(FaceLightingStatus.TOO_DARK,assess(m(mean=79.3f,median=76f,dark=.21f,bg=90.2f,p10=50,p90=116)))
+        assertEquals(FaceLightingStatus.TOO_DARK,assess(m(mean=100f,bg=119.9f,p10=60,p90=120)))
+        // 100 * 1.2f rounds just above 120 in float, so test a hair above the ratio.
+        assertEquals(FaceLightingStatus.BACKLIT,assess(m(mean=100f,bg=120.01f,p10=60,p90=120)))
     }
 
     @Test fun normalLiveShotsPass() {
