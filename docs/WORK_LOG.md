@@ -1,3 +1,29 @@
+## 2026-12-16 · Face pose limit decided: keep 25°
+
+- **Decision (user):** keep the current ±25° yaw/pitch/roll limit ([FacePoseRules.kt](../app/src/main/java/com/example/facehandscanner/camera/FacePoseRules.kt)). No longer waiting for P'Off. 25° matches the LUNA ID default and sits between ISO relaxed (15°) and AWS (45°) (`docs/face/FACE_POSE_LIMITS_RESEARCH_2026-12-08.md`). If the receiving service needs stricter, change to 15°.
+- **Still to check (12-17 morning, user shoots):** head tilted down close to 25° with no hair on the eyes should save; past 25° should say to face the camera. Not yet tested on the phone.
+- Clips for the 12-14–15 report: A1/A2 in `build/report-20261214/` cut and masked so no face or head shows; originals in `build/report-20261214-orig/`.
+
+## 2026-12-15 · Daily summary
+
+- [DAILY_SUMMARY_2026-12-15.md](project/DAILY_SUMMARY_2026-12-15.md) and [DAILY_REPORT_2026-12-15_send.md](project/DAILY_REPORT_2026-12-15_send.md) (ready to send to P'Off). Clips: `build/report-20261215/` (A1 before, A2 after the distance fix, B after all three fixes), status bar cropped and labelled.
+
+## 2026-12-15 · D3 glasses glare: re-study (no code change)
+
+- **State:** the lens rule has two paths, "band" and "bright" (11-25). The rule-B labelled set is 33/40 correct, and live strong reflections over the eye are rejected (Release clip 11-26 B1).
+- **The 7 still wrong:**
+  - D15 and D17: a faint window reflection reaching the upper eyelid. bandBlob 0, bright 1.7–2.0.
+  - C02, C04, D16, D18: eyes soft behind the lens.
+  - A4: a coated lens, wrongly rejected.
+  - Eye crops: `build/d3-restudy-20261215/missed_eyes_sheet.png`.
+- **Re-checked the logged clarity values** (`build/ruleb-set-20261124/replay.json`):
+  - lidSharp: blur 0.28–0.44, glasses PASS 0.35–0.64
+  - lidEdge: blur 24–33, glasses PASS 26–39
+  - catch: blur 65–100, glasses PASS 63–98
+
+  All three overlap completely. This confirms the 11-20 to 11-24 finding: no single pixel value separates them. The visible difference is where a faint reflection lies (on the eyelid or above it).
+- **Options were drafted for the user. No code was changed.**
+
 ## 2026-12-15 · Face: combined phone test of distance, ear and dark-room fixes
 
 - **Clip:** user, Tecno debug, 16:36–16:40. Files: `build/face-min-size-20261215/clip_combined.mp4`, `sheet_combined.png`, `ear_logcat.txt`.
