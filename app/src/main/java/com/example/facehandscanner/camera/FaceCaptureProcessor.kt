@@ -315,7 +315,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
             permit.requireActive()
             // One spatial inference for both hat corroboration and eye-region hair visibility.
             val accessories = trace.timed("accessory_check_inclusive") {
-                classifier.check(pixels,modelBox,viewport=viewport,eyes=eyes,trace=trace,invokedAtNs=trace?.nowNanos())
+                classifier.check(pixels,modelBox,viewport=viewport,eyes=eyes,faceOutline=if (meshEyes != null) mesh?.faceOutline else null,trace=trace,invokedAtNs=trace?.nowNanos())
             }
             trace.memory(context,"after_accessories_and_parser")
             // 2026-11-23 step G1, TEST BUILDS ONLY, log only: FaceAttribNet on a BlazeFace detector box and on the raw

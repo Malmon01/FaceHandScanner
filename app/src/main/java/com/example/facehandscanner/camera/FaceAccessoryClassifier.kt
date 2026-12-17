@@ -145,7 +145,9 @@ internal class FaceAccessoryClassifier(
     fun check(source: FacePixelSource, face: Rect,
               viewport: FacePixelRegion = FacePixelRegion(0,0,source.width,source.height),
               eyes: FaceEyeRegions? = null, trace: FacePoseCaptureTrace? = null,
-               invokedAtNs: Long? = null): FaceAccessoryCheck {
+               invokedAtNs: Long? = null,
+              /** 2026-12-17: MediaPipe face oval for the cheek/jaw boxes; last so positional callers keep working. */
+              faceOutline: List<FaceEyePoint>? = null): FaceAccessoryCheck {
         trace?.waited("accessory_monitor_wait",invokedAtNs)
         if (closed || failed) return FaceAccessoryCheck(FaceAccessoryStatus.UNAVAILABLE)
         val faceRegion = FacePixelRegion(face.left, face.top, face.right, face.bottom)
@@ -176,7 +178,7 @@ internal class FaceAccessoryClassifier(
                     }
                     segmented=trace.timed("segment.inclusive","reason=$reason") {
                         val labels=segmentation.labels(source,portrait,trace)
-                        FaceSegmentMeasureRules.measure(labels,portrait,e)
+                        FaceSegmentMeasureRules.measure(labels,portrait,e,faceOutline)
                     }
                 } else {
                     // Both segmenters read the same pixels; the hair one runs in parallel and is always joined before
@@ -188,7 +190,7 @@ internal class FaceAccessoryClassifier(
                     segmented=try {
                         trace.timed("segment.inclusive","reason=$reason") {
                             val labels=segmentation.labels(source,portrait,trace)
-                            FaceSegmentMeasureRules.measure(labels,portrait,e)
+                            FaceSegmentMeasureRules.measure(labels,portrait,e,faceOutline)
                         }
                     } finally { runCatching { hairFuture.get() } }
                     hairResult=runCatching { hairFuture.get() }.recoverCatching { throw (it as? java.util.concurrent.ExecutionException)?.cause ?: it }

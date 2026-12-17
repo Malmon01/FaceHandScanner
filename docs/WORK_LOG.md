@@ -1,3 +1,34 @@
+## 2026-12-17 · Face: cheek/jaw boxes count only inside the MediaPipe face outline (head-down false reject)
+
+- **Changed (user approved A; Codex per [TASK](project/codex/TASK_2026-12-17_face_jaw_outline.md), Claude reviewed):**
+  - `FaceMeshShadow` passes the MediaPipe FACE_OVAL ring (36 points) when it sees one face.
+  - `FaceSegmentMeasureRules.measure` counts the cheek and jaw boxes only inside that ring. If clipping leaves fewer than 25% of the cells, or fewer than 4 cells, the full box is used.
+  - Thresholds, messages and the other boxes are unchanged. The log gains `outline=true/false`.
+  - New `FaceSegmentOutlineTest` (5 tests). The new `faceOutline` parameter is last in `FaceAccessoryClassifier.check`, so positional device-test callers still compile.
+  - Backup: `rollback/before-face-jaw-outline-20261217/`.
+- **Root cause, refined from the plan:** the jaw boxes were not too low. They reached past the narrower lower face onto the collar beside the chin (`build/face-pose-dim-ear-20261217/jawboxes.png`). Eye-to-mouth ratio barely changes with pitch (558 past captures: 1.10 frontal vs 1.11 head-down), so rescaling by the mouth would not have helped.
+- **Verification:**
+  - 648/648 unit tests pass, lint has 0 errors, and Release compiles.
+  - `EvaluateAllDeviceTest` re-checked 435 archived face photos on the Tecno, before vs after (`build/face-jaw-outline-20261217/before|after/eval_face.jsonl`): exactly 5 changed. These are the 5 head-down photos from today, which go from rejected to saved. Nothing else changed.
+  - The outline was used on 426/435 photos. The 3 photos still rejected by the outline rule are real covers: `hijab_wm_aswan`, `synthetic_bare_cheek_covered` and `synthetic_hijab_cheek_covered`.
+- **Run note:** the first evaluation run froze for an hour because Tecno Hiber froze the app in the background. `run_eval.sh` now wakes the screen and brings the app to the front every 20 s.
+- **After clip (Tecno, 15:55–15:56, `build/face-jaw-outline-20261217/clip_after.mp4`, `after_logcat.txt`):**
+  - 4 of 4 shots saved: photo pitch −9.5 to −14.8°, `outline=true`, jaw clothes ≤ 0.003. No outline rejects.
+  - Deeper tilts (preview pitch −20 to −25°) got "ขยับใบหน้าขึ้นอีกเล็กน้อย", because the face drops low in the oval; the user corrected before the shot. Past −28° the pose check blocked.
+  - The 17–21° photo range is covered by the replay of this morning's 5 photos, not by this clip.
+- **Remaining:** nothing is committed.
+
+## 2026-12-17 · Face: head-down, dim-room and ear check on the Tecno (no code change)
+
+- **Clip and logs:** `build/face-pose-dim-ear-20261217/` (`clip.mp4`, `logcat_dump.txt`, `rejected/`, `rejected_sheet.png`). Debug build, front camera, 13:24–13:26.
+- **Head down, pitch −17 to −21°: 5 of 5 rejected "ปรับผ้าคลุม หมวก หรือผม ให้เห็นแก้มและกรามทั้งสองข้าง" (FACE_OUTLINE_COVERED). This is a false reject:** no cover, and the whole face shows (`rejected_sheet.png`).
+  - Cause: `FaceSegmentation.kt` places the jaw boxes at `eyeY + 1.0–1.35 × v`, with `v = eye distance × yPerX`. Looking down shortens the face vertically, so the boxes land on the neck and collar. jawR clothes 0.49–0.58 > `CLOTH_COVER_MAX` 0.30.
+  - The pose check itself passed (READY). Pitch −14° saved (jawR clothes 0.004). So in practice, head-down past about 15° cannot be saved, even though the limit is 25°.
+- **Pitch −22.4°: rejected "ปัดผมที่บังตาออก".** Correct: fringe tips lie on the upper eyelid (`hair_132500.png`).
+- **Dim room:** the preview showed "แสงน้อย หรือมีสิ่งปิดหน้า" (TOO_DARK, mean 37–55, p90 62–87), never "ย้อนแสง". Correct.
+- **Ear:** at yaw 14° the photo saved, and the hand detector found no hands. So no false reject, but the ear filter was again not exercised.
+- **Next:** proposal to place the jaw and cheek boxes from measured landmarks; waiting for the user's approval.
+
 ## 2026-12-16 · Face pose limit decided: keep 25°
 
 - **Decision (user):** keep the current ±25° yaw/pitch/roll limit ([FacePoseRules.kt](../app/src/main/java/com/example/facehandscanner/camera/FacePoseRules.kt)). No longer waiting for P'Off. 25° matches the LUNA ID default and sits between ISO relaxed (15°) and AWS (45°) (`docs/face/FACE_POSE_LIMITS_RESEARCH_2026-12-08.md`). If the receiving service needs stricter, change to 15°.

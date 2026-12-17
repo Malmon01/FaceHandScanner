@@ -29,7 +29,9 @@ internal data class FaceMeshObservation(val pose: FaceMeshPose?, val firstEye: F
     /** Step E1: one landmark bounding box per MediaPipe face (up to 2), photo pixels. Empty = MediaPipe saw no face. */
     val faceBoxes: List<FaceBox> = emptyList(),
     /** 2026-11-24 D3-5: lens reflection per eye (image-left, image-right) when MediaPipe saw one face with iris points. */
-    val lensLeft: FaceLensReflection? = null, val lensRight: FaceLensReflection? = null)
+    val lensLeft: FaceLensReflection? = null, val lensRight: FaceLensReflection? = null,
+    /** 2026-12-17: MediaPipe FACE_OVAL ring in photo pixels, only when MediaPipe saw exactly one face. */
+    val faceOutline: List<FaceEyePoint>? = null)
 
 /**
  * 2026-11-20 step D2: eyes open enough from MediaPipe eyeBlink blendshapes (0 open .. 1 closed).
@@ -88,6 +90,7 @@ internal class FaceMeshShadow(private val context: Context) : AutoCloseable {
         private const val IMG_LEFT_OUTER = 33; private const val IMG_LEFT_INNER = 133
         private const val IMG_RIGHT_INNER = 362; private const val IMG_RIGHT_OUTER = 263
         private const val IRIS_IMG_LEFT = FaceMeshEyeRules.IRIS_IMG_LEFT; private const val IRIS_IMG_RIGHT = FaceMeshEyeRules.IRIS_IMG_RIGHT
+        private val FACE_OVAL = intArrayOf(10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109)
     }
     private var landmarker: FaceLandmarker? = null
     private var closed = false
@@ -128,6 +131,7 @@ internal class FaceMeshShadow(private val context: Context) : AutoCloseable {
         var blinks: Pair<Float?, Float?>? = null
         var boxes: List<FaceBox>? = null
         var lens: Pair<FaceLensReflection?, FaceLensReflection?>? = null
+        var faceOutline: List<FaceEyePoint>? = null
         val line = runCatching {
             // Not closed on purpose: MPImage.close() recycles the bitmap, which the photo pipeline still owns.
             val result = load().detect(BitmapImageBuilder(image).build())
@@ -141,7 +145,10 @@ internal class FaceMeshShadow(private val context: Context) : AutoCloseable {
                 fun pt(i: Int) = "%.1f,%.1f".format(lm[i].x() * w, lm[i].y() * h)
                 fun mid(a: Int, b: Int) = "%.1f,%.1f".format((lm[a].x() + lm[b].x()) / 2 * w, (lm[a].y() + lm[b].y()) / 2 * h)
                 sb.append(" mpBox=$box mpEyeImgL=${mid(IMG_LEFT_OUTER, IMG_LEFT_INNER)} mpEyeImgR=${mid(IMG_RIGHT_INNER, IMG_RIGHT_OUTER)}")
-                if (faces.size == 1) eyes = FaceMeshEyeRules.centres(lm.size, { lm[it].x() }, { lm[it].y() }, w, h)
+                if (faces.size == 1) {
+                    eyes = FaceMeshEyeRules.centres(lm.size, { lm[it].x() }, { lm[it].y() }, w, h)
+                    if (lm.size >= 468) faceOutline = FACE_OVAL.map { FaceEyePoint(lm[it].x() * w, lm[it].y() * h) }
+                }
                 if (lm.size > IRIS_IMG_RIGHT) sb.append(" mpIrisImgL=${pt(IRIS_IMG_LEFT)} mpIrisImgR=${pt(IRIS_IMG_RIGHT)}")
                 sb.append(" mpNoseTip=${pt(1)} mpMouthL=${pt(61)} mpMouthR=${pt(291)} mpChin=${pt(152)}")
                 result.facialTransformationMatrixes().orElse(null)?.firstOrNull()?.let { m ->
@@ -190,7 +197,7 @@ internal class FaceMeshShadow(private val context: Context) : AutoCloseable {
         android.util.Log.i("FaceMeshShadow", line)
         // null only when MediaPipe failed; a run that saw no face returns empty boxes.
         val seen = boxes ?: return null
-        return FaceMeshObservation(pose, eyes?.first, eyes?.second, blinks?.first, blinks?.second, seen, lens?.first, lens?.second)
+        return FaceMeshObservation(pose, eyes?.first, eyes?.second, blinks?.first, blinks?.second, seen, lens?.first, lens?.second, faceOutline)
     }
 
     @Synchronized

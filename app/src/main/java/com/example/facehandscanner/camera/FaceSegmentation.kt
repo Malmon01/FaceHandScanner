@@ -104,7 +104,8 @@ internal data class FaceSegmentMeasure(
     /** Band over each upper eyelid, between the eye core and the brow; hair here rejects (LID_HAIR_MIN, 2026-11-20). */
     val lidLeft: DoubleArray? = null, val lidRight: DoubleArray? = null,
     /** Hair fraction in the same lid bands from the MediaPipe Hair Segmenter (null if it was unavailable). */
-    val hairModelLidLeft: Double? = null, val hairModelLidRight: Double? = null
+    val hairModelLidLeft: Double? = null, val hairModelLidRight: Double? = null,
+    val outlineUsed: Boolean = false
 ) {
     fun describe(): String {
         fun f(n: String, a: DoubleArray) = "$n=" + a.joinToString(",") { "%.3f".format(it) }
@@ -112,6 +113,7 @@ internal data class FaceSegmentMeasure(
             f("cheekR",cheekRight), f("jawL",jawLeft), f("jawR",jawRight), f("whole",whole)).joinToString(" ") +
             (if (lidLeft != null && lidRight != null) " " + f("lidL",lidLeft) + " " + f("lidR",lidRight) else "") +
             " hairModelLidL=$hairModelLidLeft hairModelLidR=$hairModelLidRight" +
+            " outline=$outlineUsed" +
             " order=bg,hair,bodySkin,faceSkin,clothes,accessory"
     }
 }
@@ -173,10 +175,26 @@ internal object FaceSegmentRules {
 }
 
 internal object FaceSegmentMeasureRules {
-    /** [first]/[second] are eye centres in upright photo pixels; [eyes] supplies the rotated eye cores. */
-    fun measure(labels: ByteArray, portrait: FacePixelRegion, eyes: FaceEyeRegions): FaceSegmentMeasure? {
+    /** [first]/[second] are eye centres in upright photo pixels; [eyes] supplies the rotated eye cores.
+     * 2026-12-17: cheek/jaw boxes count only cells inside the MediaPipe face oval ([outline]) when available; head-down
+     * photos put the outer jaw box on the collar (build/face-pose-dim-ear-20261217). */
+    fun measure(labels: ByteArray, portrait: FacePixelRegion, eyes: FaceEyeRegions, outline: List<FaceEyePoint>? = null): FaceSegmentMeasure? {
         val size = FaceSegmentation.SIZE
         if (labels.size != size * size || portrait.width() <= 0 || portrait.height() <= 0) return null
+        val outlineValid = outline != null && outline.size >= 8 && outline.all { it.x.isFinite() && it.y.isFinite() }
+        fun inOutline(x: Int, y: Int): Boolean {
+            if (!outlineValid) return true
+            val px = portrait.left + (x + .5) * portrait.width() / size
+            val py = portrait.top + (y + .5) * portrait.height() / size
+            var inside = false
+            var j = outline!!.lastIndex
+            for (i in outline.indices) {
+                val a = outline[i]; val b = outline[j]
+                if ((a.y > py) != (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) inside = !inside
+                j = i
+            }
+            return inside
+        }
         fun gx(x: Float) = (x - portrait.left).toDouble() / portrait.width() * size
         fun gy(y: Float) = (y - portrait.top).toDouble() / portrait.height() * size
         val yPerX = portrait.width().toDouble() / portrait.height()
@@ -193,10 +211,18 @@ internal object FaceSegmentMeasureRules {
                 if (accept(x, y)) { n++; counts[labels[y * size + x].toInt() and 255]++ }
             return DoubleArray(6) { if (n == 0) 0.0 else counts[it].toDouble() / n }
         }
-        fun box(x0: Double, x1: Double, y0: Double, y1: Double): DoubleArray {
+        fun box(x0: Double, x1: Double, y0: Double, y1: Double, clip: Boolean = false): DoubleArray {
             if (!(x0.isFinite() && x1.isFinite() && y0.isFinite() && y1.isFinite())) return DoubleArray(6)
-            return hist(kotlin.math.floor(x0).toInt() - 1, kotlin.math.ceil(x1).toInt() + 1,
-                kotlin.math.floor(y0).toInt() - 1, kotlin.math.ceil(y1).toInt() + 1) { x, y -> x + .5 in x0..x1 && y + .5 in y0..y1 }
+            val accept: (Int, Int) -> Boolean = { x, y -> x + .5 in x0..x1 && y + .5 in y0..y1 }
+            val x0i = kotlin.math.floor(x0).toInt() - 1; val x1i = kotlin.math.ceil(x1).toInt() + 1
+            val y0i = kotlin.math.floor(y0).toInt() - 1; val y1i = kotlin.math.ceil(y1).toInt() + 1
+            val full = hist(x0i, x1i, y0i, y1i, accept)
+            if (!clip || !outlineValid) return full
+            var total = 0; var kept = 0
+            for (y in maxOf(0, y0i)..minOf(size - 1, y1i)) for (x in maxOf(0, x0i)..minOf(size - 1, x1i))
+                if (accept(x, y)) { total++; if (inOutline(x, y)) kept++ }
+            if (kept < 4 || kept * 4 < total) return full
+            return hist(x0i, x1i, y0i, y1i) { x, y -> accept(x, y) && inOutline(x, y) }
         }
         fun core(c: FaceEyePoint): DoubleArray {
             // The core ellipse reaches at most 0.22 x eye distance from its centre in any direction.
@@ -212,14 +238,15 @@ internal object FaceSegmentMeasureRules {
             eyeLeft = core(pa), eyeRight = core(pb),
             nose = box(cx - .3 * d, cx + .3 * d, eyeY + .2 * v, eyeY + .9 * v),
             mouth = box(cx - .45 * d, cx + .45 * d, eyeY + .8 * v, eyeY + 1.5 * v),
-            cheekLeft = box(a.first - .45 * d, a.first - .05 * d, eyeY + .35 * v, eyeY + 1.0 * v),
-            cheekRight = box(b.first + .05 * d, b.first + .45 * d, eyeY + .35 * v, eyeY + 1.0 * v),
-            jawLeft = box(a.first - .3 * d, a.first + .1 * d, eyeY + 1.0 * v, eyeY + 1.35 * v),
-            jawRight = box(b.first - .1 * d, b.first + .3 * d, eyeY + 1.0 * v, eyeY + 1.35 * v),
+            cheekLeft = box(a.first - .45 * d, a.first - .05 * d, eyeY + .35 * v, eyeY + 1.0 * v, true),
+            cheekRight = box(b.first + .05 * d, b.first + .45 * d, eyeY + .35 * v, eyeY + 1.0 * v, true),
+            jawLeft = box(a.first - .3 * d, a.first + .1 * d, eyeY + 1.0 * v, eyeY + 1.35 * v, true),
+            jawRight = box(b.first - .1 * d, b.first + .3 * d, eyeY + 1.0 * v, eyeY + 1.35 * v, true),
             whole = hist(0, size - 1, 0, size - 1) { _, _ -> true },
             // Upper eyelid band: each eye's x +/- 0.22 d, from 0.20 d to 0.03 d above the eye centre.
             lidLeft = box(a.first - .22 * d, a.first + .22 * d, a.second - .20 * v, a.second - .03 * v),
-            lidRight = box(b.first - .22 * d, b.first + .22 * d, b.second - .20 * v, b.second - .03 * v)
+            lidRight = box(b.first - .22 * d, b.first + .22 * d, b.second - .20 * v, b.second - .03 * v),
+            outlineUsed = outlineValid
         )
     }
 }
