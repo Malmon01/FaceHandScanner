@@ -55,6 +55,7 @@ fun CameraPreview(
     // 2026-11-25 (user approved, option 1): the passed photo is shown before its file is written.
     var verifiedPreview by remember(lensFacing) { mutableStateOf<Triple<android.graphics.Bitmap, Int, Int>?>(null) }
     var rejectedPhoto by remember(lensFacing) { mutableStateOf<String?>(null) }
+    var lastKept by remember(lensFacing) { mutableStateOf<Pair<String, String>?>(null) }
     var armed by remember(lensFacing) { mutableStateOf(true) }
     var restartCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     var guideFeedback by remember(lensFacing) { mutableStateOf(FaceGuideFeedback()) }
@@ -80,7 +81,7 @@ fun CameraPreview(
         } else if (!memNoOverlay) FaceGuideOverlay(Modifier.fillMaxSize(), guideFeedback, guidance) // pose is still gated, just not shown
         if (!armed && !photoProcessing && !showSaved && rejectedPhoto == null) {
             Button(onClick = {
-                rejectedPhoto = null; armed = true; savedFace = null; verifiedPreview = null; guideFeedback = FaceGuideFeedback()
+                rejectedPhoto = null; lastKept = null; armed = true; savedFace = null; verifiedPreview = null; guideFeedback = FaceGuideFeedback()
                 // A failed camera open closed its analyzer: rebuild the whole camera effect.
                 if (cameraFailed) { cameraFailed = false; cameraGeneration++ } else restartCapture?.invoke()
             },
@@ -92,15 +93,21 @@ fun CameraPreview(
     if (showSaved && (savedFace != null || verifiedPreview != null)) {
         SavedFaceCaptureDialog(savedFace, verifiedPreview,
             onClose = { showSaved = false },
-            onRetake = { showSaved = false; rejectedPhoto = null; savedFace = null; verifiedPreview = null; armed = true; guideFeedback = FaceGuideFeedback(); restartCapture?.invoke() })
+            onRetake = { showSaved = false; rejectedPhoto = null; lastKept = null; savedFace = null; verifiedPreview = null; armed = true; guideFeedback = FaceGuideFeedback(); restartCapture?.invoke() },
+            labelSlot = if (com.example.facehandscanner.BuildConfig.DEBUG && GlassesLabelStore.isOn(context.filesDir)) {
+                { GlassesLabelButtons(lastKept, "saved", null) }
+            } else null)
     }
     if (rejectedPhoto != null) {
         FaceCaptureFailureDialog(checkNotNull(rejectedPhoto),
             onClose = { rejectedPhoto = null },
             onRetake = {
-                rejectedPhoto = null; showSaved = false; savedFace = null; verifiedPreview = null; armed = true
+                rejectedPhoto = null; lastKept = null; showSaved = false; savedFace = null; verifiedPreview = null; armed = true
                 guideFeedback = FaceGuideFeedback(); restartCapture?.invoke()
-            })
+            },
+            labelSlot = if (com.example.facehandscanner.BuildConfig.DEBUG && GlassesLabelStore.isOn(context.filesDir)) {
+                { GlassesLabelButtons(lastKept, "rejected", rejectedPhoto) }
+            } else null)
     }
     val latestArmed = rememberUpdatedState(armed)
     DisposableEffect(surfaceView, lifecycleOwner, lensFacing, previewSize, cameraGeneration) {
@@ -358,7 +365,7 @@ fun CameraPreview(
                 logResult("rejected", text)
                 traceOutcome("rejected", text)
                 reset(paused = true)
-                armed = false; showSaved = false; savedFace = null; verifiedPreview = null; rejectedPhoto = text
+                armed = false; showSaved = false; savedFace = null; verifiedPreview = null; rejectedPhoto = text; lastKept = null
                 event("photo_rejected"); message(text, true)
             }
             try {
@@ -405,6 +412,7 @@ fun CameraPreview(
                                 }
                                 var saved: SavedFaceCapture? = null
                                 var failure: Exception? = null
+                                var keptPhoto: Pair<String, String>? = null
                                 var ownedBytes: ByteArray? = null
                                 // TEST BUILDS ONLY: a copy for FaceDebugRejectedPhotos. The processor wipes the original
                                 // (captured.bytes.fill(0)) when its check ends, which left the kept files all zeros (2026-11-23).
@@ -424,7 +432,7 @@ fun CameraPreview(
                                                 photoStage = stage
                                         } }, onVerifiedPreview = { preview, w, h -> main.execute {
                                             if (!disposed && resumed() && flow.accepts(token) && flow.stage == FaceFlowStage.SAVE) {
-                                                verifiedPreview = Triple(preview, w, h); showSaved = true; event("result_shown_before_save"); logResult("preview")
+                                                verifiedPreview = Triple(preview, w, h); lastKept = null; showSaved = true; event("result_shown_before_save"); logResult("preview")
                                             }
                                         } }) {
                                         val uiSubmittedAtNs=trace?.nowNanos()
@@ -442,15 +450,18 @@ fun CameraPreview(
                                     // 2026-11-23 (user approved): TEST BUILDS ONLY keep rejected photos in the app's private
                                     // storage for diagnosis. Release builds never keep a photo that did not pass.
                                     if (com.example.facehandscanner.BuildConfig.DEBUG && failure is FacePhotoRejected)
-                                        debugCopy?.let { FaceDebugRejectedPhotos.keep(context.applicationContext, it, ownedRotation, failure?.message) }
+                                        debugCopy?.let { bytes -> FaceDebugRejectedPhotos.keep(context.applicationContext, bytes, ownedRotation, failure?.message)
+                                            ?.let { stem -> keptPhoto = FaceDebugRejectedPhotos.DIR to stem } }
                                     // 2026-11-24 D3-3 (user approved): TEST BUILDS ONLY also keep the raw JPEG of saved photos, so labelled
                                     // live shots can join the device replay set.
                                     if (com.example.facehandscanner.BuildConfig.DEBUG && failure == null && saved != null)
-                                        debugCopy?.let { FaceDebugRejectedPhotos.keep(context.applicationContext, it, ownedRotation, "saved", FaceDebugRejectedPhotos.DIR_SAVED) }
+                                        debugCopy?.let { bytes -> FaceDebugRejectedPhotos.keep(context.applicationContext, bytes, ownedRotation, "saved", FaceDebugRejectedPhotos.DIR_SAVED)
+                                            ?.let { stem -> keptPhoto = FaceDebugRejectedPhotos.DIR_SAVED to stem } }
                                     debugCopy?.fill(0)
                                     ownedBytes?.fill(0)
                                 }
                                 val completed = saved; val error = failure
+                                val kept = keptPhoto
                                 val finalUiSubmittedAtNs=trace?.nowNanos()
                                 main.execute {
                                     trace?.waited("final_ui_queue",finalUiSubmittedAtNs)
@@ -462,6 +473,7 @@ fun CameraPreview(
                                         logResult("saved")
                                         traceOutcome("saved", "บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ")
                                         armed = false; rejectedPhoto = null; savedFace = completed; showSaved = true
+                                        if (com.example.facehandscanner.BuildConfig.DEBUG) lastKept = kept
                                         syncUi(); event("saved"); message("บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ", true)
                                     } else {
                                         completed?.delete()
@@ -469,6 +481,8 @@ fun CameraPreview(
                                             Log.w("FaceCaptureFlow","Captured photo could not be verified/saved",error)
                                         reject(if (error is FacePhotoRejected) error.message ?: "ภาพไม่ผ่าน กรุณาถ่ายใหม่"
                                             else "ตรวจหรือบันทึกภาพไม่สำเร็จ กรุณาถ่ายใหม่")
+                                        // reject() clears lastKept; the photo kept for this shot is set after it.
+                                        if (com.example.facehandscanner.BuildConfig.DEBUG) lastKept = kept
                                     }
                                 }
                             }

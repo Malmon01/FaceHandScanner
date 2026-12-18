@@ -17,10 +17,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,6 +46,8 @@ import androidx.compose.ui.unit.dp
 /** Instructions are shown before any camera is bound. Hand scanning code is unchanged. */
 @Composable
 internal fun ScanInstructions(hand: Boolean, onContinue: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var labelMode by remember(context) { mutableStateOf(com.example.facehandscanner.BuildConfig.DEBUG && !hand && GlassesLabelStore.isOn(context.filesDir)) }
     val steps = if (hand) listOf(
         "เช็ดเลนส์ และอยู่ในบริเวณที่มีแสงเพียงพอ",
         "แบมือ เหยียดและกางนิ้วทั้งห้า หันฝ่ามือเข้ากล้อง",
@@ -77,6 +85,15 @@ internal fun ScanInstructions(hand: Boolean, onContinue: () -> Unit, modifier: M
                 style = MaterialTheme.typography.bodyMedium)
             Text("ภาพจะถูกเก็บในแอปเพื่อใช้ในขั้นตอนยืนยันตัวตน การถ่ายสำเร็จยังไม่ใช่ผลยืนยันตัวตน",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!hand && com.example.facehandscanner.BuildConfig.DEBUG) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = labelMode, onCheckedChange = { enabled ->
+                        labelMode = enabled
+                        GlassesLabelStore.setOn(context.filesDir, enabled)
+                    })
+                    Text(GlassesLabelStore.TEXT_TOGGLE, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
         Button(onClick = onContinue,
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(52.dp),

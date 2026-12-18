@@ -1,3 +1,27 @@
+## 2026-12-17 · Face: glasses labelling mode for the D3 dataset (test builds only)
+
+- **Changed (user approved; Codex per [TASK](project/codex/TASK_2026-12-17_glasses_label_mode.md), Claude reviewed and fixed):**
+  - New "โหมดเก็บรูปแว่น" checkbox on the face instructions screen, shown in debug builds only.
+  - When the mode is on, the face result dialog (pass or reject) shows two buttons: "ตาชัด ควรผ่าน" and "ตาไม่ชัด/แสงทับตา ควรไม่ผ่าน".
+  - Tapping one copies the raw JPEG plus its `.txt` and `.log.txt` into `files/glasses_labels/`, which is never pruned, and writes `<stem>.label.json` with the label, the app's outcome and its message. Tapping again changes the label.
+  - New files: `GlassesLabelStore.kt`, `GlassesLabelButtons.kt`, `GlassesLabelStoreTest.kt` (3 tests). `FaceDebugRejectedPhotos.keep` now returns the stem.
+  - Release builds are unchanged: everything is behind `BuildConfig.DEBUG`.
+  - Backup: `rollback/before-glasses-label-20261217/`.
+- **Review fixes over Codex:**
+  - Codex misread the Thai in the task file and wrote Hindi button text. All Thai is now in constants.
+  - `org.json` is a stub in JVM tests, so the JSON is written by hand with escaping.
+  - Writes go through one thread, so relabels land in tap order.
+  - The label target is cleared on every reject and new result, so a button never labels the previous photo.
+- **Verification:**
+  - 651/651 unit tests pass, lint has 0 errors, and Release compiles.
+  - On the Tecno, the checkbox shows and turns on, and it creates `files/glasses_label_mode.txt` (`build/glasses-label-20261217/s1_toggle_on.png`).
+- **Phone check (2026-12-18 13:02, Tecno):**
+  - One saved shot, labelled 4 times in a row: unclear, clear, unclear, clear, with the last two taps 0.5 s apart.
+  - `files/glasses_labels/` holds the jpg (same size as the source), `.txt`, `.log.txt` and `.label.json`. The final label is `eyes_clear`, matching the last tap, so writes land in tap order.
+- **Remaining:**
+  - The buttons on a rejected shot have not been tried on the phone.
+  - Nothing is committed.
+
 ## 2026-12-17 · Face: cheek/jaw boxes count only inside the MediaPipe face outline (head-down false reject)
 
 - **Changed (user approved A; Codex per [TASK](project/codex/TASK_2026-12-17_face_jaw_outline.md), Claude reviewed):**

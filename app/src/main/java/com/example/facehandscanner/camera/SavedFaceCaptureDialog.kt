@@ -21,7 +21,7 @@ import java.io.File
 
 @Composable
 internal fun SavedFaceCaptureDialog(saved: SavedFaceCapture?, verified: Triple<Bitmap, Int, Int>?,
-    onClose: () -> Unit, onRetake: () -> Unit) {
+    onClose: () -> Unit, onRetake: () -> Unit, labelSlot: (@Composable () -> Unit)? = null) {
     // 2026-11-25 (user approved, option 1): opens as soon as the photo passes; says "saved" only once the file exists.
     val saving = saved == null
     val width = saved?.width ?: verified?.second ?: 1
@@ -35,6 +35,7 @@ internal fun SavedFaceCaptureDialog(saved: SavedFaceCapture?, verified: Triple<B
             val previewHeight=(maxWidth/(width.toFloat()/height).coerceAtLeast(.1f)).coerceAtMost(320.dp)
             Image(shown.asImageBitmap(),"ภาพที่ผ่าน",Modifier.fillMaxWidth().height(previewHeight),contentScale=ContentScale.Fit)
         } else if (saved != null) key(saved.file.absolutePath) { FaceSavedPreview(saved.file, width.toFloat()/height) }
+        labelSlot?.invoke()
         Text("$width × $height พิกเซล", style=MaterialTheme.typography.bodyMedium,
             color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text("ภาพผ่านเงื่อนไขการถ่าย", textAlign=TextAlign.Center)

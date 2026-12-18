@@ -11,11 +11,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 
 @Composable
-internal fun FaceCaptureFailureDialog(reason: String, onClose: () -> Unit, onRetake: () -> Unit) {
+internal fun FaceCaptureFailureDialog(reason: String, onClose: () -> Unit, onRetake: () -> Unit, labelSlot: (@Composable () -> Unit)? = null) {
     FaceCaptureResultDialog(onClose) {
         FaceCaptureStatusIcon(FaceStatusSymbol.REJECTED)
         Text("ภาพยังไม่ผ่าน", style=MaterialTheme.typography.headlineSmall, textAlign=TextAlign.Center)
         Text(reason, style=MaterialTheme.typography.titleMedium, textAlign=TextAlign.Center)
+        labelSlot?.invoke()
         Text("ไม่ได้บันทึกภาพนี้", color=MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign=TextAlign.Center)
         Button(onClick=onRetake,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("ถ่ายใหม่") }

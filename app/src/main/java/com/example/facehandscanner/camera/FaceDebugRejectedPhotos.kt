@@ -20,11 +20,11 @@ internal object FaceDebugRejectedPhotos {
 
     fun isJpeg(bytes: ByteArray) = bytes.size >= 4 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
 
-    fun keep(context: Context, jpeg: ByteArray, rotation: Int, message: String?, dirName: String = DIR) {
+    fun keep(context: Context, jpeg: ByteArray, rotation: Int, message: String?, dirName: String = DIR): String? {
         // A JPEG starts with FF D8; anything else (e.g. a wiped buffer) is reported instead of saved.
         if (!isJpeg(jpeg)) {
             android.util.Log.w("FaceCaptureFlow", "event=debug_rejected_photo_skipped reason=not_jpeg size=${jpeg.size}")
-            return
+            return null
         }
         try {
             val dir = File(context.filesDir, dirName).apply { mkdirs() }
@@ -35,8 +35,10 @@ internal object FaceDebugRejectedPhotos {
                 DebugCaptureRecorder.recordAsync(context, dir, "${stamp}_rot$rotation", "face", DebugCaptureRecorder.startedLens.ifEmpty { null }, rotation, if (dirName == DIR_SAVED) "saved" else "rejected", message, MAX_FILES)
             }
             android.util.Log.i("FaceCaptureFlow", "event=debug_rejected_photo_kept dir=$dirName file=${stamp}_rot$rotation.jpg")
+            return "${stamp}_rot$rotation"
         } catch (error: Exception) {
             android.util.Log.w("FaceCaptureFlow", "Could not keep rejected photo for diagnosis", error)
+            return null
         }
     }
 }
