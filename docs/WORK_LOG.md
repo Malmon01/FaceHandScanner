@@ -1,3 +1,77 @@
+## 2026-12-18 · Daily summary for 12-16 to 12-18
+
+- Written: [DAILY_SUMMARY_2026-12-18.md](project/DAILY_SUMMARY_2026-12-18.md) and [DAILY_REPORT_2026-12-18_send.md](project/DAILY_REPORT_2026-12-18_send.md).
+- Clips in `build/report-20261218/`, with the status bar cropped.
+
+## 2026-12-18 · Face: glasses tip (A) and eye check after a saved glasses photo (B)
+
+- **Changed (user approved "A และ B"; Codex per [TASK](project/codex/TASK_2026-12-18_glasses_tip_and_eye_check.md); Claude wrote `FaceGlassesEyeCheck.kt` with every Thai text and the rules, then reviewed):**
+  - **A1:** the face instructions have a new step 4: "ถ้าใส่แว่น: หันหลังให้หน้าต่างหรือดวงไฟ และก้มคางเล็กน้อย…"
+  - **A2:** once a shot in this session shows glasses (saved with the eye check, or rejected for glare), the camera screen shows "ใส่แว่น: หันหลังให้หน้าต่าง ก้มคางเล็กน้อย" at the bottom while it waits for the next shot.
+    - The preview has no glasses detector. Adding one would cost CPU and RAM on low-end phones, so the first sign of glasses comes from the photo check.
+  - **B:** when FaceAttribNet's glasses score is ≥ 0.65 on a saved photo, the result shows an enlarged strip of both eyes and asks the person to choose.
+    - "ตาชัด ใช้ภาพนี้" keeps the photo.
+    - "มีแสงทับตา ถ่ายใหม่" deletes the saved photo and retakes.
+    - Back does nothing until they choose.
+    - Logs: `glasses_eye_check offered=… / result=accept|retake`.
+  - No check, threshold or existing message changed. This applies to Release too.
+  - Backup: `rollback/before-glasses-tip-eye-check-20261218/`.
+- **Verification:**
+  - 656/656 unit tests pass, including 5 new in `FaceGlassesEyeCheckTest`. Lint has 0 errors, and Release compiles.
+  - On the Tecno, the new instruction step shows.
+- **Phone clip without glasses (16:36–16:37, `build/glasses-tip-20261218/clip.mp4`, `logcat.txt`):**
+  - 3 saved shots, glasses score 2e-6 to 2e-5, `offered=false`.
+  - Correct: no eye check and no camera tip without glasses. The normal "เสร็จสิ้น / ถ่ายใหม่" buttons were unchanged.
+- **Phone clip with glasses (16:42–16:44, `build/glasses-tip-20261218/clip2.mp4`, `logcat2.txt`, `sheet2.png`):**
+  - 5 saved shots, glasses score 0.84–0.99, `offered=true` on all 5. The eye strip showed both eyes enlarged.
+  - 3 retakes: their photo folders were deleted. Only the 2 accepted photos (16:43:14, 16:44:02) remain in `files/face_captures`.
+  - After the first retake, the camera tip "ใส่แว่น: หันหลังให้หน้าต่าง…" showed at the bottom while waiting. It is hidden when the camera is not armed.
+  - Note: with the debug label buttons also on, the accept button sits below the fold and needs a scroll. Release has no label buttons.
+- **Remaining:** nothing is committed.
+
+## 2026-12-18 · D3 glasses: easier options than training (study; no code change)
+
+- **Asked by the user:** is there something simpler in the app?
+- **Research:** ICAO, UK and Netherlands guidance; OFIQ / ISO/IEC 29794-5; Incode, Unico and JourneyID; portrait-glare technique. Vendors prevent reflections or ask people to remove glasses. None documents a faint-reflection detector.
+- **Tested** 12 cheap signals on the 40 labelled photos (`build/glasses-model-20261218/cheap_signals.txt`): blendshapes, iris brightness, sharpness, saturation, lid brightness, and left/right differences.
+  - All 7 current misses fall inside the clear-photo range.
+  - Lid brightness would track skin tone, so it was rejected.
+- **Options and recommendation:** [GLASSES_EASIER_OPTIONS_2026-12-18.md](face/GLASSES_EASIER_OPTIONS_2026-12-18.md)
+  - A: glasses tip before capture
+  - B: eye check on the result for glasses wearers
+  - C: ask glasses wearers to remove them; P'Off decides
+- **Remaining:** the user's choice. No code was changed.
+
+## 2026-12-18 · D3 glasses model: training pipeline ready (PC; no app change)
+
+- **Built (user approved the plan, with the 2 GB-RAM limit):**
+  - A CPU-only Python environment outside the repo.
+  - `tools/glasses_model/prepare.py` builds eye-pair crops with the app's face landmarker.
+  - `tools/glasses_model/train.py` trains a DINOv2-S teacher on the PC only and a small CNN student, scored by held-out group, with ONNX export.
+  - Measurement-only `GlassesStudentBenchDeviceTest`.
+  - Report: [GLASSES_MODEL_PIPELINE_2026-12-18.md](face/GLASSES_MODEL_PIPELINE_2026-12-18.md).
+- **Licence:** DINOv2 is Apache-2.0, checked in the official repo's LICENSE and README. It stays on the PC. The student has no pretrained weights. ImageNet-trained weights were not used.
+- **Result on the 40-photo, one-person set, holding out one session at a time:**
+  - teacher 27/40, student 29/40, current rule 33/40
+  - Both still miss the faint lid reflections and the soft eyes. This is expected with 20–32 training photos of one face.
+- **Phone (Tecno), student 287 KB:**
+  - one check takes 2.9–4.3 ms
+  - native heap adds 1.6–2.7 MB
+  - test-process PSS adds 10–14 MB; this is an upper bound that includes runtime pages the app already loads, and in-app RAM is not measured
+- **Remaining:**
+  - photos of other people wearing glasses
+  - a person code in the label mode (needs approval)
+  - nothing in the app; nothing committed
+
+## 2026-12-18 · Face: glasses label buttons checked on a rejected shot (no code change)
+
+- **Tested (Tecno, 13:22):** a hand on the cheek gave "กรุณานำมือออกจากบริเวณใบหน้า". The label buttons were tapped 8 times about 0.25 s apart.
+- **Result:**
+  - `files/glasses_labels/` holds the jpg, `.txt`, `.log.txt` and `.label.json`, with `sourceDir=face_rejected`, `appOutcome=rejected` and the reject message (Thai, intact).
+  - The final label `eyes_unclear` matches the last tap.
+  - Both result paths (saved and rejected) now work on the phone.
+- **Remaining:** collect labelled photos of people wearing glasses.
+
 ## 2026-12-17 · Face: glasses labelling mode for the D3 dataset (test builds only)
 
 - **Changed (user approved; Codex per [TASK](project/codex/TASK_2026-12-17_glasses_label_mode.md), Claude reviewed and fixed):**
