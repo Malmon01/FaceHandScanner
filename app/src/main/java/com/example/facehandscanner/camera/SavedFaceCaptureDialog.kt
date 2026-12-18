@@ -21,12 +21,14 @@ import java.io.File
 
 @Composable
 internal fun SavedFaceCaptureDialog(saved: SavedFaceCapture?, verified: Triple<Bitmap, Int, Int>?,
-    onClose: () -> Unit, onRetake: () -> Unit, labelSlot: (@Composable () -> Unit)? = null) {
+    onClose: () -> Unit, onRetake: () -> Unit, onRetakeDelete: () -> Unit = onRetake,
+    labelSlot: (@Composable () -> Unit)? = null) {
     // 2026-11-25 (user approved, option 1): opens as soon as the photo passes; says "saved" only once the file exists.
     val saving = saved == null
     val width = saved?.width ?: verified?.second ?: 1
     val height = saved?.height ?: verified?.third ?: 1
-    FaceCaptureResultDialog({ if (!saving) onClose() }) {
+    val eyeCheck = saved?.eyeCheck?.takeIf { !saving }
+    FaceCaptureResultDialog({ if (!saving && eyeCheck == null) onClose() }) {
         FaceCaptureStatusIcon(FaceStatusSymbol.SAVED)
         Text(if (saving) "ภาพผ่านแล้ว กำลังบันทึก…" else "บันทึกภาพใบหน้าแล้ว", style=MaterialTheme.typography.headlineSmall,
             textAlign=TextAlign.Center)
@@ -35,14 +37,19 @@ internal fun SavedFaceCaptureDialog(saved: SavedFaceCapture?, verified: Triple<B
             val previewHeight=(maxWidth/(width.toFloat()/height).coerceAtLeast(.1f)).coerceAtMost(320.dp)
             Image(shown.asImageBitmap(),"ภาพที่ผ่าน",Modifier.fillMaxWidth().height(previewHeight),contentScale=ContentScale.Fit)
         } else if (saved != null) key(saved.file.absolutePath) { FaceSavedPreview(saved.file, width.toFloat()/height) }
+        if (eyeCheck != null) {
+            Image(eyeCheck.asImageBitmap(), FaceGlassesEyeCheck.EYES_IMAGE, Modifier.fillMaxWidth(), contentScale=ContentScale.FillWidth)
+            Text(FaceGlassesEyeCheck.TITLE, style=MaterialTheme.typography.titleMedium, textAlign=TextAlign.Center)
+            Text(FaceGlassesEyeCheck.QUESTION, textAlign=TextAlign.Center)
+        }
         labelSlot?.invoke()
         Text("$width × $height พิกเซล", style=MaterialTheme.typography.bodyMedium,
             color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text("ภาพผ่านเงื่อนไขการถ่าย", textAlign=TextAlign.Center)
         Text("ยังไม่ใช่ผลยืนยันตัวตน", style=MaterialTheme.typography.bodyMedium,
             color=MaterialTheme.colorScheme.onSurfaceVariant, textAlign=TextAlign.Center)
-        Button(onClick=onClose,enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("เสร็จสิ้น") }
-        TextButton(onClick=onRetake,enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("ถ่ายใหม่") }
+        Button(onClick=onClose,enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(if (eyeCheck != null) FaceGlassesEyeCheck.ACCEPT else "เสร็จสิ้น") }
+        TextButton(onClick=if (eyeCheck != null) onRetakeDelete else onRetake,enabled=!saving,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(if (eyeCheck != null) FaceGlassesEyeCheck.RETAKE else "ถ่ายใหม่") }
     }
 }
 

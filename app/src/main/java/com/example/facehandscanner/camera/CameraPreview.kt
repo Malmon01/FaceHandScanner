@@ -8,6 +8,9 @@ import com.example.facehandscanner.core.LensFacing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
@@ -57,6 +61,7 @@ fun CameraPreview(
     var rejectedPhoto by remember(lensFacing) { mutableStateOf<String?>(null) }
     var lastKept by remember(lensFacing) { mutableStateOf<Pair<String, String>?>(null) }
     var armed by remember(lensFacing) { mutableStateOf(true) }
+    var glassesTip by remember(lensFacing) { mutableStateOf(false) }
     var restartCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     var guideFeedback by remember(lensFacing) { mutableStateOf(FaceGuideFeedback()) }
     var photoProcessing by remember(lensFacing) { mutableStateOf(false) }
@@ -78,7 +83,14 @@ fun CameraPreview(
         if ((photoProcessing && processingScreenDue) || showSaved || rejectedPhoto != null) {
             // Hide the moving camera, without taking or retaining another image.
             FacePhotoProcessing(saving = photoSaving, stage = photoStage)
-        } else if (!memNoOverlay) FaceGuideOverlay(Modifier.fillMaxSize(), guideFeedback, guidance) // pose is still gated, just not shown
+        } else if (!memNoOverlay) {
+            FaceGuideOverlay(Modifier.fillMaxSize(), guideFeedback, guidance) // pose is still gated, just not shown
+            if (armed && glassesTip) Text(FaceGlassesEyeCheck.CAMERA_TIP,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).fillMaxWidth(.9f)
+                    .background(Color.Black.copy(alpha = .6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         if (!armed && !photoProcessing && !showSaved && rejectedPhoto == null) {
             Button(onClick = {
                 rejectedPhoto = null; lastKept = null; armed = true; savedFace = null; verifiedPreview = null; guideFeedback = FaceGuideFeedback()
@@ -92,8 +104,9 @@ fun CameraPreview(
     }
     if (showSaved && (savedFace != null || verifiedPreview != null)) {
         SavedFaceCaptureDialog(savedFace, verifiedPreview,
-            onClose = { showSaved = false },
+            onClose = { if (savedFace?.eyeCheck != null) Log.i("FaceCaptureFlow", "event=glasses_eye_check result=accept"); showSaved = false },
             onRetake = { showSaved = false; rejectedPhoto = null; lastKept = null; savedFace = null; verifiedPreview = null; armed = true; guideFeedback = FaceGuideFeedback(); restartCapture?.invoke() },
+            onRetakeDelete = { savedFace?.delete(); Log.i("FaceCaptureFlow", "event=glasses_eye_check result=retake"); glassesTip = true; showSaved = false; rejectedPhoto = null; lastKept = null; savedFace = null; verifiedPreview = null; armed = true; guideFeedback = FaceGuideFeedback(); restartCapture?.invoke() },
             labelSlot = if (com.example.facehandscanner.BuildConfig.DEBUG && GlassesLabelStore.isOn(context.filesDir)) {
                 { GlassesLabelButtons(lastKept, "saved", null) }
             } else null)
@@ -362,6 +375,7 @@ fun CameraPreview(
             }.also { handler.postDelayed(it, 2000L) }
             syncUi(); event("shutter"); Log.i("FaceCount", "event=shutter holdMs=$holdMs"); if (com.example.facehandscanner.BuildConfig.DEBUG) DebugCaptureRecorder.markStart("face", if (lensFacing == LensFacing.FRONT) "front" else "back"); message(FaceAttentionCue.countMessage(2), true)
             fun reject(text: String) {
+                if (text == FaceEyeStatus.GLARE.message) glassesTip = true
                 logResult("rejected", text)
                 traceOutcome("rejected", text)
                 reset(paused = true)
@@ -473,6 +487,7 @@ fun CameraPreview(
                                         logResult("saved")
                                         traceOutcome("saved", "บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ")
                                         armed = false; rejectedPhoto = null; savedFace = completed; showSaved = true
+                                        if (completed.eyeCheck != null) glassesTip = true
                                         if (com.example.facehandscanner.BuildConfig.DEBUG) lastKept = kept
                                         syncUi(); event("saved"); message("บันทึกภาพแล้ว พร้อมส่งวิเคราะห์ต่อ", true)
                                     } else {

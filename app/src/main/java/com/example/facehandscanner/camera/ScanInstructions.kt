@@ -59,7 +59,7 @@ internal fun ScanInstructions(hand: Boolean, onContinue: () -> Unit, modifier: M
         "อยู่ในแสงเพียงพอ หลีกเลี่ยงแสงย้อนและแสงสะท้อนบนแว่น",
         "เปิดตาทั้งสองข้างตามธรรมชาติ มองกล้อง จัดใบหน้ากลางกรอบ และนำมือออกจากบริเวณใบหน้า",
         "หลังโฟกัส ค้างนิ่ง 1 วินาที แอปจะถ่ายอัตโนมัติและตรวจภาพจริงก่อนบันทึก"
-    )
+    ).let { steps -> if (hand) steps else steps.toMutableList().apply { add(3, FaceGlassesEyeCheck.INSTRUCTION_STEP) } }
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {

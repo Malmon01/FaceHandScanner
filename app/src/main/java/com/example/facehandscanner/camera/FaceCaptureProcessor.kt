@@ -20,7 +20,7 @@ import kotlin.math.min
 internal data class FaceCapturedJpeg(val bytes: ByteArray, val width: Int, val height: Int,
     val rotation: Int, val viewport: FacePixelRegion,
     val cameraTimestampNs: Long = 0L, val receivedAtMs: Long = 0L)
-internal data class SavedFaceCapture(val files: FaceStoredFiles, val width: Int, val height: Int) {
+internal data class SavedFaceCapture(val files: FaceStoredFiles, val width: Int, val height: Int, val eyeCheck: Bitmap? = null) {
     val file get() = files.face
     fun delete() = files.delete()
 }
@@ -402,6 +402,19 @@ internal class FaceCaptureProcessor : AutoCloseable {
                 permit.requireActive()
                 faceImage = trace.timed("photo.crop_pixels") { Bitmap.createBitmap(image,faceCrop.left,faceCrop.top,faceCrop.width(),faceCrop.height()) }
                 onVerified()
+                val eyeCheck = runCatching {
+                    if (FaceGlassesEyeCheck.wearsGlasses(accessories.eyeglassesAttribute) && eyeFirst != null && eyeSecond != null) {
+                        FaceGlassesEyeCheck.stripRegion(eyeFirst, eyeSecond, image.width, image.height)?.let { region ->
+                            val strip = Bitmap.createBitmap(image, region.left, region.top, region.width(), region.height())
+                            if (strip.width > 1024) {
+                                val scaled = Bitmap.createScaledBitmap(strip, 1024, maxOf(1, (strip.height * 1024f / strip.width).toInt()), true)
+                                strip.recycle()
+                                scaled
+                            } else strip
+                        }
+                    } else null
+                }.onFailure { Log.w("FaceCaptureFlow", "event=glasses_eye_strip_failed", it) }.getOrNull()
+                Log.i("FaceCaptureFlow", "event=glasses_eye_check offered=${eyeCheck != null} glasses=${accessories.eyeglassesAttribute}")
                 runCatching {
                     val crop = checkNotNull(faceImage)
                     val scale = minOf(1f, 1024f / maxOf(crop.width, crop.height))
@@ -418,7 +431,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
                     check(encoded.outWidth==crop.width && encoded.outHeight==crop.height)
                 }
                 permit.requireActive()
-                val saved = SavedFaceCapture(checkNotNull(stored),checkNotNull(faceImage).width,checkNotNull(faceImage).height)
+                val saved = SavedFaceCapture(checkNotNull(stored),checkNotNull(faceImage).width,checkNotNull(faceImage).height,eyeCheck)
                 completed = true
                 Log.i("FaceCaptureFlow","event=photo_set_saved quality=passed crops=1 lossless=true totalMs=${android.os.SystemClock.elapsedRealtime()-startedAt}")
                 return saved
