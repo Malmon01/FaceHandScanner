@@ -142,6 +142,12 @@ internal class FaceAccessoryClassifier(
     }
 
     @Synchronized
+    fun releaseSegmenters() {
+        runCatching { segmentation.release() }
+        runCatching { hairStudy.release() }
+    }
+
+    @Synchronized
     fun check(source: FacePixelSource, face: Rect,
               viewport: FacePixelRegion = FacePixelRegion(0,0,source.width,source.height),
               eyes: FaceEyeRegions? = null, trace: FacePoseCaptureTrace? = null,

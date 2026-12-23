@@ -70,15 +70,6 @@ fun CameraScreen(
 
     val appContext = context.applicationContext
 
-    val handCore = remember(appContext) {
-        HandDetectionCore(appContext)
-    }
-
-    // 2026-11-26 C10-3: CameraCore (CameraX) removed; each screen opens Camera2 itself.
-    DisposableEffect(handCore) {
-        onDispose { handCore.close() }
-    }
-
     fun hasCameraPermission(): Boolean {
         return ContextCompat.checkSelfPermission(
             context,
@@ -96,6 +87,14 @@ fun CameraScreen(
 
     var scanMode by remember {
         mutableStateOf(ScanMode.FACE)
+    }
+
+    // 2026-12-23: hand models are only kept in hand mode (about 200 MB).
+    val handCore = if (scanMode == ScanMode.HAND) remember(appContext) {
+        HandDetectionCore(appContext)
+    } else null
+    DisposableEffect(handCore) {
+        onDispose { handCore?.close() }
     }
 
     var showInstructions by remember { mutableStateOf(true) }
@@ -315,7 +314,7 @@ fun CameraScreen(
                                     )
                                 ) {
                                     HandCameraPreview(
-                                        core = handCore,
+                                        core = checkNotNull(handCore),
                                         modifier = Modifier.fillMaxSize(),
                                         lensFacing = lensFacing,
                                         settings = cameraSettings,

@@ -36,7 +36,8 @@ internal class FaceHairSegmentation(private val context: Context) : AutoCloseabl
         val bytes = com.example.facehandscanner.core.ModelAssets.map(context.assets, ASSET)
         check(com.example.facehandscanner.core.ModelAssets.sha256(bytes) == SHA256) { "Hair segmenter checksum mismatch" }
         val options = ImageSegmenter.ImageSegmenterOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(bytes).setDelegate(Delegate.CPU).build())
+            // 2026-12-23: a model buffer is kept after close() (+0.75 MB per cycle).
+            .setBaseOptions(BaseOptions.builder().setModelAssetPath(ASSET).setDelegate(Delegate.CPU).build())
             .setRunningMode(RunningMode.IMAGE)
             .setOutputCategoryMask(true)
             .setOutputConfidenceMasks(false)
@@ -79,6 +80,11 @@ internal class FaceHairSegmentation(private val context: Context) : AutoCloseabl
     @Synchronized
     override fun close() {
         closed = true
+        release()
+    }
+
+    @Synchronized
+    fun release() {
         synchronized(MediaPipeLifecycle.lock) { segmenter?.close() }
         segmenter = null
     }

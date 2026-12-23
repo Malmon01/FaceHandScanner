@@ -3,8 +3,6 @@ package com.example.facehandscanner.camera
 import android.graphics.Rect
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
 
 
 // ผลตรวจในพิกัดภาพที่หมุนให้ตั้งตรงแล้ว
@@ -39,17 +37,7 @@ class FaceAnalyzer internal constructor(
     private val onResult: (FaceDetectionResult) -> Unit
 ) : AutoCloseable {
 
-    private val detector = FaceDetection.getClient(
-        FaceDetectorOptions.Builder()
-            .setPerformanceMode(
-                FaceDetectorOptions.PERFORMANCE_MODE_FAST
-            )
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
-            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
-            .enableTracking()
-            .setMinFaceSize(0.1f)
-            .build()
-    )
+    private val detector = SharedFaceDetectors.live
 
 
     private val callbackExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -353,7 +341,7 @@ class FaceAnalyzer internal constructor(
         if(resourcesReleased) return
         resourcesReleased=true
         // Even idle/native disposal runs on the owner worker, not the UI thread.
-        callbackExecutor.execute { try { detector.close() } finally { try { handGuard?.close() } finally { meshPreview?.close() } } }
+        callbackExecutor.execute { try { handGuard?.close() } finally { meshPreview?.close() } }
         callbackExecutor.shutdown()
     }
 

@@ -83,5 +83,6 @@ internal class FaceHandGuard(context: Context,private val photo: Boolean=false):
     }
     private fun unavailable(seq: Long,time: Long,w: Int,h: Int,why: String)=
         FaceHandScan(seq,time,w,h,FaceHandScanStatus.UNAVAILABLE,emptyList(),why)
-    override fun close() { if(!closed) { closed=true;detector?.close();detector=null } }
+    fun release() { detector?.close(); detector=null }
+    override fun close() { if(!closed) { closed=true;release() } }
 }

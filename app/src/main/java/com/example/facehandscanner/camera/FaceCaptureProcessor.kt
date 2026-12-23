@@ -11,8 +11,6 @@ import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceLandmark
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
@@ -80,11 +78,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
         check(Looper.myLooper() != Looper.getMainLooper())
         check(!closed)
         trace?.event("model_cache") { "group=mlkit_photo state=${if(detector==null) "cold" else "cached"}" }
-        if(detector==null) detector=trace.timed("mlkit.client_create") { FaceDetection.getClient(FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .setMinFaceSize(.1f).build()) }
+        if(detector==null) detector=trace.timed("mlkit.client_create") { SharedFaceDetectors.photo }
     }
     // 2026-11-27: preload photo-only face and hand models after live face detection.
     fun prepareForFirstPhoto(context: Context) {
@@ -95,7 +89,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
         runCatching { prepareHandCheck(context) }
             .onFailure { Log.w("FaceCaptureFlow", "Photo hand model preload failed", it) }
     }
-    override fun close() { closed=true;try { detector?.close() } finally { detector=null;try { faceOccShadow?.close() } finally { try { faceHandGuard?.close() } finally { try { eyeContourTrial?.close() } finally { try { faceMeshShadow?.close() } finally { try { blazeShadow?.close() } finally { runCatching { handExecutor.shutdown() } } } } } } } }
+    override fun close() { closed=true;detector=null;try { faceOccShadow?.close() } finally { try { faceHandGuard?.close() } finally { try { eyeContourTrial?.close() } finally { try { faceMeshShadow?.close() } finally { try { blazeShadow?.close() } finally { runCatching { handExecutor.shutdown() } } } } } } }
     fun verifyAndCommit(context: Context, captured: FaceCapturedJpeg,
         classifier: FaceAccessoryClassifier, permit: FaceSavePermit,
         trace: FacePoseCaptureTrace? = null,
@@ -314,8 +308,23 @@ internal class FaceCaptureProcessor : AutoCloseable {
             requireQuality(eyeLight==FaceEyeStatus.READY,"eye_exposure_"+eyeLight,eyeLight.message)
             permit.requireActive()
             // One spatial inference for both hat corroboration and eye-region hair visibility.
-            val accessories = trace.timed("accessory_check_inclusive") {
-                classifier.check(pixels,modelBox,viewport=viewport,eyes=eyes,faceOutline=if (meshEyes != null) mesh?.faceOutline else null,trace=trace,invokedAtNs=trace?.nowNanos())
+            val releaseModels = com.example.facehandscanner.core.DeviceTierPolicy.releasePhotoModels(
+                com.example.facehandscanner.core.DeviceProfiles.current(context).tier)
+            if (releaseModels) {
+                handScanFuture?.let { runCatching { it.get() } }
+                runCatching { faceMeshShadow?.release() }
+                runCatching { faceHandGuard?.release() }
+                android.util.Log.i("FaceCaptureFlow", "event=photo_models_released group=mesh_hand")
+            }
+            val accessories = try {
+                trace.timed("accessory_check_inclusive") {
+                    classifier.check(pixels,modelBox,viewport=viewport,eyes=eyes,faceOutline=if (meshEyes != null) mesh?.faceOutline else null,trace=trace,invokedAtNs=trace?.nowNanos())
+                }
+            } finally {
+                if (releaseModels) {
+                    classifier.releaseSegmenters()
+                    android.util.Log.i("FaceCaptureFlow", "event=photo_models_released group=segmenters")
+                }
             }
             trace.memory(context,"after_accessories_and_parser")
             // 2026-11-23 step G1, TEST BUILDS ONLY, log only: FaceAttribNet on a BlazeFace detector box and on the raw

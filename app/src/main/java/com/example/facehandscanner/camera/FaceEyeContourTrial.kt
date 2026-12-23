@@ -5,8 +5,6 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceContour
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
 
 internal class FaceEyeContourTrial : AutoCloseable {
     companion object { const val ENABLED=true }
@@ -14,9 +12,7 @@ internal class FaceEyeContourTrial : AutoCloseable {
     fun evaluate(image: Bitmap,face: Face,eyes: FaceEyeRegions,permit: FaceSavePermit,trace: FacePoseCaptureTrace?): Boolean {
         try {
             permit.requireActive()
-            val checker=detector ?: FaceDetection.getClient(FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).setMinFaceSize(.1f).build()).also { detector=it }
+            val checker=detector ?: SharedFaceDetectors.eyeContours.also { detector=it }
             val found=trace.timed("eye_contours.inference") {
                 // Keep bitmap ownership until inference completes, as with the primary JPEG pass.
                 Tasks.await(checker.process(InputImage.fromBitmap(image,0)))
@@ -43,5 +39,5 @@ internal class FaceEyeContourTrial : AutoCloseable {
         catch(_: Exception) { trace?.event("eye_contour_trial") { "confirmed=false reason=unavailable" };return false }
         catch(_: OutOfMemoryError) { trace?.event("eye_contour_trial") { "confirmed=false reason=memory" };return false }
     }
-    override fun close() { detector?.close();detector=null }
+    override fun close() { detector=null }
 }

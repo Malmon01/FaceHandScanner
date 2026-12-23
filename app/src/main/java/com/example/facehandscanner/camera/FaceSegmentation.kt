@@ -39,7 +39,8 @@ internal class FaceSegmentation(private val context: Context) : AutoCloseable {
         val digest = trace.timed("segment.checksum") { com.example.facehandscanner.core.ModelAssets.sha256(bytes) }
         check(digest == SHA256) { "Segmenter checksum mismatch" }
         val options = ImageSegmenter.ImageSegmenterOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(bytes).setDelegate(Delegate.CPU).build())
+            // 2026-12-23: a model buffer is kept after close() (+15.6 MB per cycle).
+            .setBaseOptions(BaseOptions.builder().setModelAssetPath(ASSET).setDelegate(Delegate.CPU).build())
             .setRunningMode(RunningMode.IMAGE)
             .setOutputCategoryMask(true)
             .setOutputConfidenceMasks(false)
@@ -91,6 +92,11 @@ internal class FaceSegmentation(private val context: Context) : AutoCloseable {
     @Synchronized
     override fun close() {
         closed = true
+        release()
+    }
+
+    @Synchronized
+    fun release() {
         synchronized(MediaPipeLifecycle.lock) { segmenter?.close() }
         segmenter = null
     }

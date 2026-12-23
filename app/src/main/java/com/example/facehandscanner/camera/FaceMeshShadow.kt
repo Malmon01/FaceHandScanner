@@ -203,6 +203,11 @@ internal class FaceMeshShadow(private val context: Context) : AutoCloseable {
     @Synchronized
     override fun close() {
         closed = true
+        release()
+    }
+
+    @Synchronized
+    fun release() {
         synchronized(MediaPipeLifecycle.lock) { landmarker?.close() }
         landmarker = null
     }

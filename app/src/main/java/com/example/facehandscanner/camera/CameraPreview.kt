@@ -611,7 +611,10 @@ fun CameraPreview(
                                 val startedAt = SystemClock.elapsedRealtime()
                                 try {
                                     photoProcessor.prepareForFirstPhoto(context)
-                                    accessoryClassifier.prepareSegmenters()
+                                    if (!com.example.facehandscanner.core.DeviceTierPolicy.releasePhotoModels(
+                                            com.example.facehandscanner.core.DeviceProfiles.current(context).tier)) {
+                                        accessoryClassifier.prepareSegmenters()
+                                    }
                                 } catch (t: Throwable) {
                                     Log.w("FaceCaptureFlow", "Photo model preload failed", t)
                                 }

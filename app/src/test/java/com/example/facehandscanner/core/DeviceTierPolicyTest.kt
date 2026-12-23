@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeviceTierPolicyTest {
+    @Test fun onlyLowTierReleasesPhotoModels() {
+        assertTrue(DeviceTierPolicy.releasePhotoModels(DeviceTier.LOW))
+        assertFalse(DeviceTierPolicy.releasePhotoModels(DeviceTier.MID))
+        assertFalse(DeviceTierPolicy.releasePhotoModels(DeviceTier.HIGH))
+    }
     private val gib=1024L*1024*1024
     private val mib=1024L*1024
     private fun tier(is64Bit: Boolean,ram: Long,heap: Long,cpu: Int,lowRam: Boolean)=

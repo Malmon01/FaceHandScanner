@@ -1,3 +1,92 @@
+## 2026-12-23 · Face photo RAM: segmenters load by path; LOW devices release photo models
+
+- **Change (user approved the revised plan, code by Codex, reviewed line by line):**
+  - All devices: `FaceSegmentation` and `FaceHairSegmentation` use `setModelAssetPath`; the checksum check is kept.
+  - LOW devices only (`DeviceTierPolicy.releasePhotoModels`): the MediaPipe face and hand models are released before the segmenters run, the segmenters right after the check, and the segmenters are not preloaded.
+- **Spec:** [TASK_2026-12-23](project/codex/TASK_2026-12-23_photo_model_release.md). Rollback: `rollback/before-photo-model-release-20261223/`.
+- **Verified:** 657 unit tests pass, lint 0 errors, Release builds.
+- **Replay of 49 photos on the Tecno** (debug builds, same day, no camera running): outcome, message and segmentation/attribute scores are identical on all 49 for both new builds.
+
+| Build | Peak PSS | Native heap at check start, 2nd → last photo | Median check time |
+|---|---|---|---|
+| before | 661 MB | 411 → 413 MB | 1,199 ms |
+| after, normal | 593 MB | 365 → 365 MB | 1,210 ms |
+| after, `-PdeviceTier=low` | 470 MB | 123 → 125 MB | 2,042 ms |
+
+- **Live scan in the LOW rehearsal (debug build, Tecno, 12:22), 2 faces and 1 palm, all saved first try, no crash:**
+  - face peak 519 MB (photo 1) and 539 MB (photo 2); 403–425 MB after photo 1, 405 MB after photo 2. This morning's normal Release build peaked at 709 MB.
+  - palm peak 446 MB; start screen afterwards 236–246 MB
+  - shutter → result: **4.08 s and 3.20 s, over the 3 s target.** Debug builds are slower than Release, and Release cannot be forced to LOW, so the Release time is not known.
+- **Phone state:** the new Release build is installed and opens face and hand; `memtest.txt` restored; recorder removed.
+- **Remaining:** RAM and time on a real 2 GB phone; live RAM of the new Release build on a normal device (only the replay was measured).
+- Evidence: `build/ram-20261223/` (`replay_*.json`, `replay_pss_*.txt`, `compare_replay.py`, `scan3_mem.txt`, `scan3_logcat.txt`).
+
+## 2026-12-23 · Which photo model leaks when closed (measurement only, no app code changed)
+
+- **Why:** the user approved "LOW devices: run photo models one by one, release after each photo". The log already had results against it: L1 (11-24) leaked ~16 MB per photo when releasing, and running the segmenters one by one (11-27) did not lower the peak. So the cause was measured first.
+- **Test:** `PhotoModelReleaseLeakDeviceTest` (new, androidTest), Tecno, 10 rounds of create, run, close per model. Native heap after close, round 1 → round 10:
+  - SelfieMulticlass, loaded as now (`setModelAssetBuffer`): 43.3 → 183.8 MB, **+15.6 MB per round** (the model file is 15.6 MB)
+  - SelfieMulticlass with `setModelAssetPath` or a file descriptor: 27.7 → 27.7 MB, **no leak**; while loaded 114 MB instead of 161 MB in round 1
+  - hair segmenter, loaded as now: 28.4 → 35.2 MB, +0.75 MB per round (file 0.75 MB)
+  - hand and MediaPipe face: flat
+- **Reading:** the ImageSegmenter keeps its copy of the model buffer after `close()`. The current app should therefore also lose ~16 MB each time the face screen is opened and sees a face; not measured in the app itself.
+- **Test pitfall:** without a visible screen the Tecno power manager (`Hiber`) freezes the process after ~5 s, which looked like a hang. The test now opens `MainActivity` first.
+- **Revised proposal, awaiting approval:** (1) all devices: load both segmenters by asset path; (2) LOW devices: release the MediaPipe face and hand models before the segmenters, and the segmenters after each photo. Release build reinstalled on the Tecno.
+- Evidence: `build/ram-20261223/photo_model_leak3.txt`, `photo_model_leak.txt` (MediaPipe face).
+
+## 2026-12-23 · RAM fixes: shared ML Kit clients, hand models only in hand mode
+
+- **Change (user approved, code by Codex, reviewed line by line):**
+  - New `SharedFaceDetectors.kt`: one ML Kit client per option set for the whole process, never closed. Used by the live face screen, the face photo check, the eye-contour check and the palm face-in-photo check. Options unchanged.
+  - `CameraScreen.kt`: `HandDetectionCore` exists only in hand mode. Lens switch, settings and the hand instructions keep it; leaving hand mode closes it.
+- **Spec:** [TASK_2026-12-23](project/codex/TASK_2026-12-23_ram_shared_mlkit_hand_release.md). Rollback: `rollback/before-ram-shared-mlkit-20261223/`.
+- **Verified:** 656 unit tests pass, lint 0 errors, debug, androidTest and Release build.
+- **Tecno, Release, no face or hand in view (PSS), 12 clean face↔hand cycles:**
+  - face after hand: 312–331 MB, no upward trend (12-18: 520–540 MB)
+  - hand: 456–493 MB, no upward trend
+  - native heap in face mode: 116 MB in cycle 1, 110 MB in cycle 12 (before: about +11 MB per face open and close)
+  - hand models reload on each entry; first hand result 404–449 ms after the camera starts opening
+  - no crash, ANR or rejected task in the log
+- **Cycle 13 read 606 MB and cycle 14 was not measured:** a face came into view at 11:09:55, which starts the designed photo-model preload; USB was unplugged at 11:10:00 and the app was swiped away at 11:10:01 (`remove task`). Not a crash.
+- **Open:** about 600 MB with a face in view is one reading taken around the preload, not a controlled measurement. It matters for 2 GB phones. Measured below.
+- **Real scan with the new build (11:25):** face photo saved (check 1831 ms) and palm crops written, no crash. RAM was not captured, because USB dropped at 11:24:32, before the scan. Idle on the start screen afterwards: 219 MB, against 88 MB on a fresh start.
+- RAM recorder now runs on the phone (`ramrec.sh`), so a USB drop no longer stops it.
+- **RAM during a second real scan (11:30, Release, one session, PSS sampled on the phone about every 0.4 s):**
+  - face in view, photo models loaded: 578 MB
+  - face photo check and save: peak 709 MB (native 442 MB), then 699 MB for about 5 s until the face screen closed
+  - hand capture: peak 508 MB
+  - start screen 20 s after the palm was saved: 225 MB
+  - face saved on the first shot; first palm shot rejected as QUALITY_UNCERTAIN (finger edges), second saved; no crash
+- **Cause of the peak:** the photo models load when a face appears and stay loaded until the face screen closes; Release runs both segmenters in parallel on every device. `DeviceTier.LOW` only disables the third hand model, so a 2 GB phone runs the same face load. Not tested on a 2 GB phone.
+- **Proposed, awaiting approval:** on LOW devices only, run the photo models one after another and release them after each photo.
+- Evidence: `build/ram-20261223/` (`cycles.txt`, `cycles_logcat.txt`, `pilot.txt`, `scan2_mem.txt`, `scan2_logcat.txt`).
+
+## 2026-12-18 · Readiness phase 1: Release RAM and robustness on Tecno (no app code changed)
+
+- **Setup:** app files backed up first (`build/readiness-20261218/app_files_backup.tar`, 845 MB). The Release arm64 APK is 113 MB, installed over debug with data kept.
+- **RAM in Release, no face in view (PSS):**
+  - start screen: 84 MB
+  - face camera: ~300 MB
+  - hand camera: ~450 MB
+  - face camera after visiting hand: 520–540 MB, because the hand models stay loaded for the whole scanner screen
+- **Leak found:** each face-camera open and close leaves about 11 MB of native heap behind. After 14 face↔hand switches the peak went from 543 to 672 MB. Hand open and close does not leak.
+  - Isolated with the debug `memtest.txt` switches: it is gone only with `no_mlkit`.
+  - `MlkitFaceLeakDeviceTest` (new, measurement only), with 8 rounds of ML Kit face-detection 16.1.7:
+    - a new client per round, then `close()`: +9.1 MB per round (8.1 → 81.2 MB)
+    - one reused client: flat at 17.3 MB
+  - Cause: ML Kit does not free its model on `close()`. Our close path does run.
+  - Logs: `isolate.txt`, `isolate_face.txt`, `mlkit_leak.txt`.
+- **Robustness, Release:**
+  - 4000-event monkey (seed 1218): no crash or ANR
+  - 15× Home→return with the camera open: camera recovers, PSS stable at ~298 MB
+  - opening the system camera and returning: recovers
+  - rotation: stays portrait
+  - camera permission revoked: clear message with grant and settings buttons; permission restored afterwards
+- **Not done yet:**
+  - RAM during a real capture with a face (needs the user)
+  - low-storage test
+  - fix proposal awaiting approval: shared ML Kit clients; release hand models when leaving hand mode
+
 ## 2026-12-18 · Daily summary for 12-16 to 12-18
 
 - Written: [DAILY_SUMMARY_2026-12-18.md](project/DAILY_SUMMARY_2026-12-18.md) and [DAILY_REPORT_2026-12-18_send.md](project/DAILY_REPORT_2026-12-18_send.md).

@@ -6,9 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
-import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -23,14 +21,7 @@ internal class HandFaceInPhotoGuard : AutoCloseable {
         // and prepares it again when the effect restarts, so prepare must be able to reopen it.
         closed = false
         if (detector != null) return
-        detector = FaceDetection.getClient(
-            FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-                .setMinFaceSize(0.1f)
-                .build()
-        )
+        detector = SharedFaceDetectors.photo
     }
 
     /** Returns the number of faces, or throws on error or time-out. Worker thread only. */
@@ -59,7 +50,6 @@ internal class HandFaceInPhotoGuard : AutoCloseable {
     override fun close() {
         if (closed) return
         closed = true
-        detector?.close()
         detector = null
     }
 }

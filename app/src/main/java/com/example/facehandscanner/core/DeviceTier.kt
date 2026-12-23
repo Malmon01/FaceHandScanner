@@ -25,6 +25,9 @@ internal object DeviceTierPolicy {
     private const val GIB = 1024L * 1024 * 1024
     private const val MIB = 1024L * 1024
 
+    /** Release photo models after each capture only on LOW tier devices. */
+    fun releasePhotoModels(tier: DeviceTier) = tier == DeviceTier.LOW
+
     // 32-bit address space and physical RAM constrain native models independently of the Java heap,
     // and an unknown RAM reading is treated as the smallest device.
     fun classify(is64Bit: Boolean, totalRam: Long, heapLimit: Long, cpuCount: Int, isLowRam: Boolean): DeviceTier = when {
