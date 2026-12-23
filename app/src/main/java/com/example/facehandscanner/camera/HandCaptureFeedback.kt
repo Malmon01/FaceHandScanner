@@ -34,7 +34,7 @@ internal fun HandCaptureProcessing(stage: String, acquired: Boolean, modifier: M
 internal fun HandCaptureFailureDialog(reason: String, onRetake: () -> Unit) {
     FaceCaptureResultDialog(onClose = onRetake) {
         FaceCaptureStatusIcon(FaceStatusSymbol.REJECTED)
-        Text("ภาพมือใช้ไม่ได้", style = MaterialTheme.typography.headlineSmall,
+        Text(com.example.facehandscanner.core.StorageFull.titleFor(reason, "ภาพมือใช้ไม่ได้"), style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center)
         Text(reason, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text("วิธีแก้ไข", style = MaterialTheme.typography.titleMedium)

@@ -435,6 +435,7 @@ internal class FaceCaptureProcessor : AutoCloseable {
                     permit.requireActive()
                     val crop = checkNotNull(faceImage)
                     trace.timed("file.png_encode_and_write","combined=encoding_and_stream_io") { file.outputStream().use { check(crop.compress(Bitmap.CompressFormat.PNG,100,it)) } }
+                    com.example.facehandscanner.core.StorageFull.failIfSimulated(context.filesDir)
                     val encoded = BitmapFactory.Options().apply { inJustDecodeBounds=true }
                     trace.timed("file.encoded_bounds_check") { BitmapFactory.decodeFile(file.absolutePath,encoded) }
                     check(encoded.outWidth==crop.width && encoded.outHeight==crop.height)

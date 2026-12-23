@@ -1,3 +1,23 @@
+## 2026-12-23 · Failed save on a full phone now says "storage is full" (face and palm)
+
+- **Change (user approved):** `core/StorageFull.kt` (new). When a save fails with "no space left", or fails with under 20 MB free, face and palm show "พื้นที่ในเครื่องเต็ม กรุณาลบไฟล์ที่ไม่ใช้ แล้วถ่ายใหม่"; palm help text matches. Other failure texts and all photo acceptance rules unchanged.
+- **Test switch (debug builds only):** `files/simulate_storage_full.txt` makes the photo write fail like a full phone, so the phone never has to be filled again.
+- **Verified:** 660 unit tests pass (3 new), lint 0 errors / 31 warnings (2 new: `UsableSpace` advice; the real free space at the moment of failure is what is wanted here), debug and Release build. Tecno, simulated failure on stored photos: face and palm both fail as storage-full, no partial file, app file list identical before and after, saving works again afterwards.
+- **Live check (user clip, 13:11, Tecno debug build, simulated failure):** face 1 shot and palm 4 shots all showed the storage-full text; palm also showed the matching help. No crash, no new file in `face_captures` or `hand_captures`. Switch removed and Release reinstalled afterwards.
+- **Headings (user approved after the clip):** when storage is full both dialogs are now headed "บันทึกภาพไม่สำเร็จ", because the photo itself passed; every other failure keeps its heading. 661 unit tests pass, lint 0 errors / 31 warnings, builds pass. Checked on Tecno screenshots from `StorageFullDialogDeviceTest` (new; needs no camera): `build/low-storage-20261223/dialogs.png`. Release reinstalled.
+- **Not verified:** a real "no space" write error.
+- Spec: [TASK_2026-12-23_storage_full_message.md](project/codex/TASK_2026-12-23_storage_full_message.md). Rollback: `rollback/before-storage-full-message-20261223/`. Evidence: `build/low-storage-20261223/`.
+
+## 2026-12-23 · Low storage: saves survive a full phone on the Tecno, but the failure text is misleading (no app code changed)
+
+- **Test:** `LowStorageDeviceTest` (new, androidTestDebug) runs the real face and palm save code on stored photos while a temporary file fills `/data`. Debug build, Tecno.
+- **Result:** with 36 KB free and with 0 bytes free at the start, face and palm were saved every time; no crash, no leftover file, saved photo list unchanged.
+- **Why it still saved:** Android's `installd` freed space by itself while the photo was being checked (0 → 1.0 GB). So a write that really fails with "no space" was **not** exercised.
+- **Side effect:** Android deleted about 1 GB of other apps' caches on the user's phone. This was not announced beforehand. The full run must not be repeated on this phone without asking.
+- **Found by reading the code:** when a write does fail, partial files are removed, but the text is wrong: face "ตรวจหรือบันทึกภาพไม่สำเร็จ กรุณาถ่ายใหม่" and palm "…กรุณาจัดมือเข้ากลางแล้วลองใหม่". Neither says the storage is full, so the user would retake forever.
+- **Proposed, awaiting approval:** when a save fails and free space is low, say that the storage is full and what to do; test with a simulated write failure, not a full phone.
+- Release build reinstalled. Evidence: `build/low-storage-20261223/`.
+
 ## 2026-12-23 · Face photo RAM: segmenters load by path; LOW devices release photo models
 
 - **Change (user approved the revised plan, code by Codex, reviewed line by line):**
@@ -17,7 +37,7 @@
   - face peak 519 MB (photo 1) and 539 MB (photo 2); 403–425 MB after photo 1, 405 MB after photo 2. This morning's normal Release build peaked at 709 MB.
   - palm peak 446 MB; start screen afterwards 236–246 MB
   - shutter → result: **4.08 s and 3.20 s, over the 3 s target.** Debug builds are slower than Release, and Release cannot be forced to LOW, so the Release time is not known.
-- **Phone state:** the new Release build is installed and opens face and hand; `memtest.txt` restored; recorder removed.
+- **Phone state:** the new Release build is installed and opens face and hand; `memtest.txt` restored and the recorder removed (this first failed unnoticed and was done later the same day, after the low-storage test).
 - **Remaining:** RAM and time on a real 2 GB phone; live RAM of the new Release build on a normal device (only the replay was measured).
 - Evidence: `build/ram-20261223/` (`replay_*.json`, `replay_pss_*.txt`, `compare_replay.py`, `scan3_mem.txt`, `scan3_logcat.txt`).
 

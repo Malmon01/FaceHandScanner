@@ -474,6 +474,7 @@ fun CameraPreview(
                                     debugCopy?.fill(0)
                                     ownedBytes?.fill(0)
                                 }
+                                val storageFull = failure != null && failure !is FacePhotoRejected && com.example.facehandscanner.core.StorageFull.causedBy(failure, context.filesDir.usableSpace)
                                 val completed = saved; val error = failure
                                 val kept = keptPhoto
                                 val finalUiSubmittedAtNs=trace?.nowNanos()
@@ -495,6 +496,7 @@ fun CameraPreview(
                                         if (error != null && error !is FacePhotoRejected)
                                             Log.w("FaceCaptureFlow","Captured photo could not be verified/saved",error)
                                         reject(if (error is FacePhotoRejected) error.message ?: "ภาพไม่ผ่าน กรุณาถ่ายใหม่"
+                                            else if (storageFull) com.example.facehandscanner.core.StorageFull.MESSAGE
                                             else "ตรวจหรือบันทึกภาพไม่สำเร็จ กรุณาถ่ายใหม่")
                                         // reject() clears lastKept; the photo kept for this shot is set after it.
                                         if (com.example.facehandscanner.BuildConfig.DEBUG) lastKept = kept

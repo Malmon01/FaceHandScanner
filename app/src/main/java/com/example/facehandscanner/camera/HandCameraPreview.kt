@@ -893,6 +893,7 @@ fun HandCameraPreview(
                         }
 
                         core.captureDiagnostics?.storageOutcome(verification.requestId,saved != null,saveError?.message)
+                        val storageFull = saveError != null && saveError !is CaptureFileRejectedException && saveError !is CropAreaUnavailableException && com.example.facehandscanner.core.StorageFull.causedBy(saveError, context.filesDir.usableSpace)
                         val completedImage = saved
                         val completedError = saveError
 
@@ -966,6 +967,8 @@ fun HandCameraPreview(
                                         completedError.message ?: completedError.status.message
                                     } else if (completedError is CropAreaUnavailableException) {
                                         completedError.message ?: "พื้นที่ภาพไม่พอ กรุณาจัดมือใหม่"
+                                    } else if (storageFull) {
+                                        com.example.facehandscanner.core.StorageFull.MESSAGE
                                     } else {
                                         "เก็บภาพมือและฝ่ามือไม่สำเร็จ กรุณาจัดมือเข้ากลางแล้วลองใหม่"
                                     }

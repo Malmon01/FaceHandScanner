@@ -14,7 +14,7 @@ import androidx.compose.ui.text.style.TextAlign
 internal fun FaceCaptureFailureDialog(reason: String, onClose: () -> Unit, onRetake: () -> Unit, labelSlot: (@Composable () -> Unit)? = null) {
     FaceCaptureResultDialog(onClose) {
         FaceCaptureStatusIcon(FaceStatusSymbol.REJECTED)
-        Text("ภาพยังไม่ผ่าน", style=MaterialTheme.typography.headlineSmall, textAlign=TextAlign.Center)
+        Text(com.example.facehandscanner.core.StorageFull.titleFor(reason, "ภาพยังไม่ผ่าน"), style=MaterialTheme.typography.headlineSmall, textAlign=TextAlign.Center)
         Text(reason, style=MaterialTheme.typography.titleMedium, textAlign=TextAlign.Center)
         labelSlot?.invoke()
         Text("ไม่ได้บันทึกภาพนี้", color=MaterialTheme.colorScheme.onSurfaceVariant,

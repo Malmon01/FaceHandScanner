@@ -36,6 +36,7 @@ class CaptureFileRejectedException(val status: HandCaptureStatus, reason: String
 enum class HandStorageStage { ENCODING, CHECKING_FILES, COMMITTING }
 
 class HandImageStore(context: Context) {
+    private val filesDir = context.applicationContext.filesDir
     private val directory = File(context.applicationContext.filesDir, "hand_captures")
     private val palmDirectory = File(directory, "palms")
     private val pendingDirectory = File(directory, ".pending")
@@ -165,6 +166,7 @@ class HandImageStore(context: Context) {
                 stream.flush()
                 stream.fd.sync()
             }
+            com.example.facehandscanner.core.StorageFull.failIfSimulated(filesDir)
             if (!temporary.renameTo(destination)) throw IOException("จัดเก็บไฟล์ภาพไม่สำเร็จ")
         } finally {
             deleteIfPresent(temporary)

@@ -3,6 +3,7 @@ package com.example.facehandscanner.camera
 /** Actions for the failed photo, never an alternative acceptance decision. */
 internal object HandCaptureHelp {
     fun forReason(reason: String): String = when {
+        reason == com.example.facehandscanner.core.StorageFull.MESSAGE -> com.example.facehandscanner.core.StorageFull.HELP
         reason.contains("ข้างใบหน้า") ->
             "ถือโทรศัพท์ให้มือไม่บังหน้า ให้ด้านหลังมือเป็นผนังหรือพื้นหลังว่าง แล้วถ่ายใหม่"
         reason.contains("ปลายนิ้วชี้ขึ้น") ->
