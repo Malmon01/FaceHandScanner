@@ -49,6 +49,9 @@ internal object HandBacklightRules {
     fun isBacklit(r: HandBacklightReading): Boolean =
         r.clippedPercent >= MIN_CLIPPED_PERCENT && r.palmMedian < MAX_PALM_MEDIAN
 
+    /** 2026-12-23: also stops a photo that passed every other check. An unreadable measurement does not block. */
+    fun rejectsPassed(reading: HandBacklightReading?): Boolean = reading != null && isBacklit(reading)
+
     fun hintFor(status: HandCaptureStatus, reading: HandBacklightReading?): String? =
         if (reading != null && status in HINT_STATUSES && isBacklit(reading)) HINT else null
 

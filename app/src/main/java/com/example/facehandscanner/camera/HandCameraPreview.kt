@@ -760,7 +760,7 @@ fun HandCameraPreview(
                         backlight?.let {
                             Log.i("HandBacklight", "status=${verification.status} clipped=%.1f palmMedian=${it.palmMedian} region=${it.region} backlit=${HandBacklightRules.isBacklit(it)}".format(java.util.Locale.US, it.clippedPercent))
                         }
-                        finishCapture(HandBacklightRules.hintFor(verification.status, backlight)?.let { "ภาพถ่ายจริง: $it" } ?: HandCaptureFailureExplanation.describe(verification,"ภาพถ่ายจริง"))
+                        finishCapture(HandBacklightRules.hintFor(verification.status, backlight)?.let { "ภาพถ่ายจริง: $it" } ?: HandCaptureFailureExplanation.describe(verification,"ภาพถ่ายจริง",backlight?.palmMedian))
                         return@captureResult
                     }
 
@@ -770,6 +770,12 @@ fun HandCameraPreview(
 
                     val frame = verification.frame
 
+                    val passedBacklight = runCatching { HandBacklightRules.measure(image, frame.handPoints.singleOrNull()) }.getOrNull()
+                    Log.i("HandBacklight", if (passedBacklight == null) "status=${verification.status} reading=null rejected=${HandBacklightRules.rejectsPassed(passedBacklight)}" else "status=${verification.status} clipped=%.1f palmMedian=${passedBacklight.palmMedian} region=${passedBacklight.region} rejected=${HandBacklightRules.rejectsPassed(passedBacklight)}".format(java.util.Locale.US, passedBacklight.clippedPercent))
+                    if (HandBacklightRules.rejectsPassed(passedBacklight)) {
+                        finishCapture("ภาพถ่ายจริง: " + HandBacklightRules.HINT)
+                        return@captureResult
+                    }
                     val actualSide = frame.handSides.singleOrNull()
                     Log.i("HandCapturePair", "request=${verification.requestId} expectedSide=$captureExpectedSide " +
                         "actualSide=$actualSide matches=${HandSideRules.matchesCapture(captureExpectedSide,actualSide)}")

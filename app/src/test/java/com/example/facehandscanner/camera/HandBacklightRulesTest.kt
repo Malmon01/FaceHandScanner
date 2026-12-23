@@ -39,6 +39,13 @@ class HandBacklightRulesTest {
         assertTrue(HandBacklightRules.isBacklit(synthetic(100, 10)))
     }
 
+    @Test fun rejectsPassedOnlyWhenReadingIsBacklit() {
+        assertTrue(HandBacklightRules.rejectsPassed(synthetic(100, 10)))
+        assertFalse(HandBacklightRules.rejectsPassed(synthetic(100, 0)))
+        assertFalse(HandBacklightRules.rejectsPassed(synthetic(110, 10)))
+        assertFalse(HandBacklightRules.rejectsPassed(null))
+    }
+
     @Test fun hintIsReturnedForBacklitFailureStatuses() {
         val reading = synthetic(100, 10)
         listOf(

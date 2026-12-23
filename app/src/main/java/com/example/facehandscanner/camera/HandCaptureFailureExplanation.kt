@@ -4,7 +4,10 @@ import java.util.Locale
 
 /** Explain the image actually rejected, without borrowing the preview decision. */
 internal object HandCaptureFailureExplanation {
-    fun describe(v: HandCaptureVerification, source: String): String {
+    /** 2026-12-23: 11 of 13 front-camera palms this bright failed on palm detail, so do not ask for more light. */
+    const val BRIGHT_PALM_MEDIAN = 190
+
+    fun describe(v: HandCaptureVerification, source: String, palmMedian: Int? = null): String {
         val prefix = "$source: "
         if (v.status == HandCaptureStatus.PALM_TILTED) {
             val tilt=v.frame.palmTiltDegrees.singleOrNull()
@@ -25,7 +28,8 @@ internal object HandCaptureFailureExplanation {
             if (detail.contains("เล็กเกินไป")) return prefix + "ฝ่ามือเล็กเกินไปสำหรับวัดรายละเอียด ขยับเข้าใกล้โดยให้มืออยู่ครบในภาพ"
         }
         if (v.status == HandCaptureStatus.IMAGE_UNCLEAR && detail.contains("รายละเอียดฝ่ามือไม่พอ"))
-            return prefix + "รายละเอียดลายฝ่ามือไม่พอ กรุณาเพิ่มแสงด้านหน้าและค้างมือให้นิ่ง"
+            return prefix + if (palmMedian != null && palmMedian >= BRIGHT_PALM_MEDIAN) HandCaptureStatus.PALM_TOO_BRIGHT.message
+            else "รายละเอียดลายฝ่ามือไม่พอ กรุณาเพิ่มแสงด้านหน้าและค้างมือให้นิ่ง"
         return prefix + v.status.message
     }
 }

@@ -1,3 +1,37 @@
+## 2026-12-23 · Palm: a very bright palm is told to avoid direct light, not to add light
+
+- **Change (user approved):** when a palm photo fails on palm detail and the palm median is >=190, the message is now the existing "ฝ่ามือสว่างเกินไป กรุณาหลีกเลี่ยงแสงส่องตรงฝ่ามือ" with matching help. Pass/fail rules unchanged. Edited by Claude because every touched line contains Thai.
+- **Verified:** 663 unit tests pass (1 new), lint 0 errors / 31 warnings, debug and Release build. Replay of all 133 archived rejected palms on the Tecno (`PalmMessageReplayDeviceTest`): 13 messages change (10 front, 3 back, median 190–206), including the 3 from today; the other 120 stay the same.
+- **Limits:** the photo is still rejected, sharp or not. Palms at 180–189 keep the "add light" text. The re-check of the encoded JPEG keeps the old text. Not checked in a live shot.
+- Rollback: `rollback/before-palm-bright-message-20261223/`. Evidence: `build/palm-light-limits-20261223/message_replay.jsonl`. Release reinstalled.
+
+## 2026-12-23 · Palm light live shots: lamp behind the hand 4/4 stopped; bright palms get the wrong advice (no code change)
+
+- **Tested:** Tecno, debug build with the lamp-behind-hand rule, 11 user shots (`build/palm-light-limits-20261223/live/`, `live_sheet.png`).
+- **Lamp behind the hand, front camera:** 4/4 not saved, all with the right message. All 4 had also failed another check, so the new "stop a passed photo" branch did **not** run live; it is proven only by the replay (4 of 182) and unit tests.
+- **Palm facing the lamp, front camera:** 0/3 saved, palm mean 199–207, all "palm detail not enough, add light in front".
+- **Rear light on:** 3/4 saved, mean 174–194; the other was a framing reject.
+- **Finding 1:** the "too bright" limit (mean >=230) still never fires. The brightest palm of 302 readings has a mean of 211: auto exposure keeps it below. Direct sun is untested.
+- **Finding 2:** on the front camera with a palm mean >=190, 11 of 13 photos failed on palm detail (archive 8/10, today 3/3). Of the 7 archived fails the user labelled, 6 were sharp. Strong front light flattens the palm lines, and the message then asks for **more** light.
+- **Proposed, awaiting approval:** for this case only (palm detail fails and palm mean >=190), show the existing "palm too bright, avoid direct light" text and matching help. No limit changes. Fixing the false rejects themselves would need an exposure test.
+- Release (with the lamp-behind-hand rule) reinstalled.
+
+## 2026-12-23 · Palm: a photo with the lamp behind the hand is no longer saved
+
+- **Change (user approved):** `HandBacklightRules` already picked the message for failed photos; it now also stops a photo that passed every other check (>=1% of the frame clipped and palm median <110; limits unchanged). Message: the existing "หันฝ่ามือเข้าหาแสง ไฟอยู่ด้านหลังมือทำให้ฝ่ามือมืด". No new model.
+- **Verified:** 662 unit tests pass (1 new), lint 0 errors / 31 warnings, debug and Release build. Replay of all 182 archived saved palms on the Tecno (`PalmBacklitReplayDeviceTest`): exactly the 4 lamp-behind-hand photos are stopped, the other 178 are not; the check takes 6 ms median, 23 ms at most.
+- **Not verified:** live shots with this build, other people, phones and lamps. Test build is on the phone; Release goes back after the user's shots.
+- Spec: [TASK_2026-12-23_palm_backlit_reject.md](project/codex/TASK_2026-12-23_palm_backlit_reject.md). Rollback: `rollback/before-palm-backlit-reject-20261223/`. Evidence: `build/palm-light-limits-20261223/replay.csv`.
+
+## 2026-12-23 · Palm light limits measured on 291 archived palms (no app code changed)
+
+- **Correction:** the phase 1 list said face sharpness was never measured on real blur. That was out of date: it was measured and changed on 12-09 (49/49 sharp pass, 14/18 blurry rejected on labelled photos). Only palm light (H6 in the criteria audit) was still unmeasured.
+- **Data:** 302 palm stills from the 12-18 backup, 291 with a light reading (181 saved, 110 rejected). One person, one phone.
+- **Too dark (mean <65, median <60 or dark share >=45%):** fired 6 times (mean 52–62). 5 have a lamp behind the hand, with noisy, faint lines. 1 (`20261210_113513`) is a plain dark photo whose main lines still show. Every saved palm has a mean of 79 or more; only one photo, a rejected one, lies between 65 and 79.
+- **Too bright (mean >=230 and >=50% of pixels >=245):** never fired. The brightest palm has a mean of 211 and no photo has a single sampled palm pixel >=245, so this limit has no evidence at all.
+- **Lamp behind the hand (existing `HandBacklightRules`, message only):** true for 10 rejected and 4 saved palms. No other saved palm (177) matches it.
+- **Still to do:** very bright palms (rear light close up, direct lamp or sun). Data and scripts: `build/palm-light-limits-20261223/`.
+
 ## 2026-12-23 · Failed save on a full phone now says "storage is full" (face and palm)
 
 - **Change (user approved):** `core/StorageFull.kt` (new). When a save fails with "no space left", or fails with under 20 MB free, face and palm show "พื้นที่ในเครื่องเต็ม กรุณาลบไฟล์ที่ไม่ใช้ แล้วถ่ายใหม่"; palm help text matches. Other failure texts and all photo acceptance rules unchanged.

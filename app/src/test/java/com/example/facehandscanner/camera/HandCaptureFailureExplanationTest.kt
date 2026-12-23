@@ -53,6 +53,17 @@ class HandCaptureFailureExplanationTest {
             qualityDetail="รายละเอียดฝ่ามือไม่พอ variance=1.0")
         assertTrue(HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง").contains("รายละเอียดลายฝ่ามือ"))
     }
+    @Test fun brightPalmWithoutDetailIsNotToldToAddLight() {
+        val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.IMAGE_UNCLEAR,
+            qualityDetail="รายละเอียดฝ่ามือไม่พอ variance=1.0")
+        val limit=HandCaptureFailureExplanation.BRIGHT_PALM_MEDIAN
+        val bright=HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง",limit)
+        assertEquals("ภาพถ่ายจริง: " + HandCaptureStatus.PALM_TOO_BRIGHT.message,bright)
+        assertTrue(HandCaptureHelp.forReason(bright).startsWith("เลี่ยงแสง"))
+        assertTrue(HandCaptureFailureExplanation.describe(v,"ภาพถ่ายจริง",limit-1).contains("เพิ่มแสง"))
+        val notOpen=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.NOT_OPEN)
+        assertEquals(HandCaptureFailureExplanation.describe(notOpen,"ภาพถ่ายจริง"),HandCaptureFailureExplanation.describe(notOpen,"ภาพถ่ายจริง",limit))
+    }
     @Test fun addingEvidenceDoesNotModifyDecisionAndCopyKeepsEvidence() {
         val v=HandCaptureVerification(HandFrameResult(1),HandCaptureStatus.QUALITY_UNCERTAIN,
             checkStage="image_quality",qualityDetail="evidence")
