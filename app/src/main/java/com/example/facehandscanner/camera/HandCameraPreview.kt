@@ -1565,6 +1565,7 @@ fun HandCameraPreview(
                 var tiltRejected = false
                 var pendingJpeg: (() -> Unit)? = null
 
+                var photoEv = 0f
                 fun shoot() {
                     shutterAtMs = SystemClock.elapsedRealtime()
                     resultLogged = false
@@ -1594,7 +1595,7 @@ fun HandCameraPreview(
                     showGuidance(handCountMessage(2), paced = false)
                     val captureStartedAt = SystemClock.elapsedRealtime()
                     Log.i("HandStillCapture", "เริ่มถ่ายภาพจริง (Camera2)")
-                    cam2.takePhoto(null) { bytes, w, h, ts, reason ->
+                    cam2.takePhoto(null, photoEv) { bytes, w, h, ts, reason ->
                         mainExecutor.execute {
                             if (bytes == null) {
                                 stillCaptureInProgress.set(false)
@@ -1685,6 +1686,15 @@ fun HandCameraPreview(
                 // check decides as before. The 30 degree limit is unchanged.
                 val preShot = runCatching { camera2ViewSnapshot(textureView) }.getOrNull()
                 if (preShot == null) { tiltDone = true; tiltRejected = false; shoot(); return }
+                // 2026-12-23 (user approved): a very bright palm on the front camera is photographed one stop darker.
+                runCatching {
+                    val points = latest.handPoints.singleOrNull()?.takeIf {
+                        latest.viewSpace && latest.imageWidth == preShot.width && latest.imageHeight == preShot.height
+                    }
+                    val reading = HandBacklightRules.measure(preShot, points)
+                    photoEv = HandPhotoExposure.photoEv(lensFacing == LensFacing.FRONT, reading)
+                    Log.i("HandPhotoExposure", "event=decide ev=$photoEv palmMedian=${reading?.palmMedian} region=${reading?.region}")
+                }.onFailure { Log.w("HandPhotoExposure", "event=failed", it) }
                 val preCheckStartedAt = SystemClock.elapsedRealtime()
                 try {
                     worker.execute {

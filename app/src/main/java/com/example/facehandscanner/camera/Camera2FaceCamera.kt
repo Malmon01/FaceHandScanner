@@ -559,14 +559,14 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
         try { applyFaceRegion(b, face) } catch (error: Exception) { Log.w(TAG, "event=photo_face_metering_failed", error) }
         try {
             val debugFile = BuildConfig.DEBUG && withAnalysis && File(context.filesDir, "face_ae_comp_ev.txt").exists()
-            val ev = if (!withAnalysis) 0f else if (debugFile) readAeCompEv() ?: 0f else boostEv
+            val ev = if (debugFile) readAeCompEv() ?: 0f else boostEv
             val source = if (debugFile) "debug_file" else "rule"
             val step = aeCompStep
             val range = aeCompRange
             val steps = if (step != null && range != null) {
                 Camera2Rules.aeCompSteps(ev, step.numerator, step.denominator, range.lower, range.upper)
             } else 0
-            if (steps > 0 && step != null && range != null) {
+            if (steps != 0 && step != null && range != null) {
                 b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, steps)
                 session?.setRepeatingRequest(b.build(), repeating, handler)
                 aeCompSteps = steps
@@ -694,7 +694,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
                 appliedFps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                 photoFps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                 if (torchOn && hasFlash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
-                if (aeCompSteps > 0) set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeCompSteps)
+                if (aeCompSteps != 0) set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeCompSteps)
                 photoRegion?.let { region ->
                     set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
                     if (hasAutoFocus && maxAfRegions > 0) set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
@@ -755,7 +755,7 @@ internal class Camera2FaceCamera(private val context: Context, private val onSta
             photoFps = null
             Log.i("FacePhotoFps", "event=cleared")
         }
-        if (aeCompSteps > 0) {
+        if (aeCompSteps != 0) {
             runCatching {
                 previewBuilder?.let { b ->
                     b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, 0)

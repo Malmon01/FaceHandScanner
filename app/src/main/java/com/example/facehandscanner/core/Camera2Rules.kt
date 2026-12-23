@@ -23,11 +23,11 @@ internal object Camera2Rules {
         .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first })
         .firstOrNull()
 
-    /** 2026-12-09 test B: EV -> AE compensation steps, clamped to the camera range. 0 for invalid input or ev <= 0. */
+    /** 2026-12-09 test B: EV -> AE compensation steps, clamped to the camera range. Negative EV darkens (2026-12-23, bright palm). 0 for invalid input. */
     fun aeCompSteps(ev: Float, stepNumerator: Int, stepDenominator: Int, min: Int, max: Int): Int {
-        if (!ev.isFinite() || ev <= 0f || stepNumerator <= 0 || stepDenominator <= 0 || min > max) return 0
+        if (!ev.isFinite() || ev == 0f || stepNumerator <= 0 || stepDenominator <= 0 || min > max) return 0
         val steps = (ev / (stepNumerator.toFloat() / stepDenominator)).roundToInt().coerceIn(min, max)
-        return steps.coerceAtLeast(0)
+        return if (ev > 0f) steps.coerceAtLeast(0) else steps.coerceAtMost(0)
     }
 
     /**

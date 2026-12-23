@@ -1,3 +1,59 @@
+## 2026-12-23 · Bright palm exposure from 170: live check passed
+
+- **Tested:** 8 front camera shots by the user, Tecno debug build, fingers mostly in front of dark wood. `build/palm-bright-detail-20261223/live2_sheet.png`.
+- **Rule fired on 4 shots (median 174, 178, 186, 192):** all 4 saved, 4 of 4 fingers measured clear, palm detail 2.07–3.37 (limit 2.00; two are close to it at 2.07 and 2.10). Photo median 161–164, so the photos did not become too dark.
+- **Not fired on 4 shots (median 153–166):** 3 saved; one rejected on palm detail (1.89), and the photo looks slightly blurred by movement.
+- **Time:** shutter to saved 2.32–2.69 s with the rule, 2.18–2.27 s without; under the 3 s target. No crash.
+- **Limits of this check:** one person, one phone, 4 shots with the rule. A moving hand with the rule on was seen once, in the earlier round (rejected). The background was darker than in the earlier round, which helps the finger-edge check.
+- Release build with this change reinstalled on the Tecno. Daily report updated.
+
+## 2026-12-23 · Daily summary
+
+- [DAILY_REPORT_2026-12-23_send.md](project/DAILY_REPORT_2026-12-23_send.md); attachments in `build/report-20261223/`. The bright-palm exposure change is listed as in progress until the live check.
+
+## 2026-12-23 · Bright palm exposure now starts at a palm median of 170 (live check pending)
+
+- **Change (user approved, edited by Claude):** `HandPhotoExposure.MIN_PALM_MEDIAN = 170` (was 190). The bright-palm message keeps 190; no acceptance limit changed. Rollback: `rollback/before-palm-exposure-170-20261223/`.
+- **Verified:** 665 unit tests, 0 failures; lint 0 errors / 31 warnings; debug and Release build.
+- **Not verified yet:** live shots at a median of 170–189. The debug build is on the Tecno now.
+
+## 2026-12-23 · Bright palm exposure, live check: works when it fires, but 190 is too high a trigger (no code change)
+
+- **Tested:** 18 front camera shots by the user, Tecno debug build, palm facing the room light. `build/palm-bright-detail-20261223/live_sheet.png`.
+- **Rule fired on 3 shots (median 190, 194, 195):** ISO 584–702 instead of 928. Two passed palm detail (2.77, 2.77): one saved, one stopped by finger edges on a pale wall (2 of 4 fingers). The third shows visible motion blur and was correctly rejected (1.92).
+- **Just below the trigger, median 172–189, normal exposure:** 6 of 11 rejected on palm detail (variance 1.24–1.75), and 3 of the 5 saved were borderline (2.01–2.03). Below 170: 1 of 4 rejected.
+- **Time:** metering 418–559 ms with the rule, 250–286 ms without, so about +0.15 to 0.3 s. Shutter to saved 2.29 s with the rule, 1.93–2.45 s without; under the 3 s target.
+- **Proposed, awaiting approval:** lower the trigger for the exposure change from 190 to 170. The bright-palm message keeps 190. EV -1.0 took medians of 190 down to about 159, so 170 should stay above the lamp-behind-hand limit of 110; this range has not been tested directly.
+- No screen recording from this round was found on the phone.
+
+## 2026-12-23 · Front camera takes a very bright palm one stop darker (live check pending)
+
+- **Change (user approved):** `HandPhotoExposure` (new). Just before the shutter the palm median is read from the snapshot already taken for the tilt check. Front camera and median >=190: the photo is taken at EV -1.0, then the preview returns to normal. `Camera2Rules.aeCompSteps` now accepts negative EV; the face boost is unchanged. No acceptance limit changed; rear camera and normal light unchanged.
+- Codex made only the `aeCompSteps` edit and stopped; Claude applied the rest from the spec.
+- **Verified:** 665 unit tests pass (2 new), lint 0 errors / 31 warnings, debug and Release build.
+- **Not verified yet:** live shots (bright palm on a dark background, normal light) and the extra time before the photo.
+- Spec: [TASK_2026-12-23_palm_bright_exposure.md](project/codex/TASK_2026-12-23_palm_bright_exposure.md). Rollback: `rollback/before-palm-bright-exposure-20261223/`. The debug build is on the Tecno now.
+
+## 2026-12-23 · Very bright palm, exposure test done: lower exposure fixes palm detail, not finger edges on a pale wall (no app code changed)
+
+- **Test:** Tecno front camera, the user's palm facing a lamp in front of a pale wall, EV 0 / -0.5 / -1.0 in turn, 18 photos held still and 18 moving.
+- **Palm detail passed, held still:** EV 0 1/6 (palm mean 201–212), EV -0.5 4/6 (173–179), EV -1.0 6/6 (142–155). **Moving: 0/18 at every EV**, so blurred photos were not let through here.
+- **Finger edges (limit 12.0), all checks run on the same photos:** weak at every EV on the pale wall; median edge 9.1–12.2, 10.1–13.9, 9.3–11.0. So at EV -1.0 all 6 still photos then stop at QUALITY_UNCERTAIN. Photos passing every check: 1/6, 1/6, 0/6. This is the known gap H8, not caused by exposure.
+- **Archive check:** of the 6 sharp bright palms rejected on 11-30, the finger-edge check passes for 2 (dark background) and fails for 4 (pale wall). Lower exposure alone could therefore rescue about 2 of 6.
+- **Proposed, awaiting approval:** front camera only, when the palm mean before the shot is >=190, take the photo at EV -1.0; no limit changes. The extra time before the shot is not measured. Verify with live shots on a darker background and with normal light unchanged.
+- **Limits:** one person, one phone, one lamp. Tests: `PalmExposureCompareDeviceTest`, `PalmExposureEdgeReplayDeviceTest`. Evidence: `build/palm-bright-detail-20261223/` (`edges.py`, `bright_test.png`). Release reinstalled.
+
+## 2026-12-23 · Very bright palms fail on palm detail: study, exposure test ready (no app code changed)
+
+- **Data:** 294 archived and live palm photos with brightness and detail values, 134 with a user label (one person, one phone).
+- **Front camera, by palm mean:** detail failures 4/77 at 120–150, 9/51 at 150–170, 7/12 at 170–190, 11/13 at >=190; median variance 3.72, 2.79, 1.86, 1.75 (limit 2.00). At >=190, 6 of 8 photos the user called sharp are rejected. The relative-detail limit never fires.
+- **Exposure:** the 15 front photos with a mean >=170 and an exposure log were all taken at 30 ms and ISO 906–928, so the camera hardly lowers exposure for a bright palm. The rear camera does lower ISO.
+- **Option 1, lower exposure for bright palms:** not proven yet. Dry run without a hand: EV -1.0 lowers ISO from 928 to 521–584; EV -0.5 lowers it only part of the time.
+- **Option 2, lower the variance limit for bright palms:** 1.6 at mean >=190 would pass all 6 sharp ones and still stop the 1 blurry one, but one blurry example is not enough evidence.
+- **Next:** `PalmExposureCompareDeviceTest` (new, measurement only) photographs one palm at EV 0, -0.5 and -1.0 in turn, 18 photos. Needs the user's palm near a lamp, held still and then moving slightly.
+- **First try with the user's palm (2 x 18 photos): not usable for this question.** It was room daylight, palm mean 64–151, never near 190. At a mean of about 150 (rounds 5–6, held still) EV -1.0 raised the variance from 2.27–2.63 to 3.40–4.26, but that is only 2 pairs. Some visibly blurred moving photos passed the detail limit (known gap H7). The test now shows the live brightness and starts only at >=190.
+- Codex wrote only the camera setup; Claude wrote the rest of the test. The debug build is on the Tecno now. Evidence: `build/palm-bright-detail-20261223/`.
+
 ## 2026-12-23 · Release: code shrinking on, x86 APKs dropped, Android backup off
 
 - **Change (user approved):** R8 code and resource shrinking for Release ([proguard-rules.pro](../app/proguard-rules.pro)); APKs only for arm64-v8a and armeabi-v7a; `allowBackup="false"`, and the backup rules also exclude all app files. New `-PshrinkDebug=true` builds a debug variant shrunk with the Release rules so the replay tests can check them (off by default). Rollback: `rollback/before-release-shrink-20261223/`.
