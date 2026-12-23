@@ -40,7 +40,7 @@ android {
         buildConfigField("boolean", "HAND_CAPTURE_DIAGNOSTICS", "false")
         // Optional device-test build; ordinary builds still include all supported ABIs.
         providers.gradleProperty("faceTestAbi").orNull?.let { abi ->
-            require(abi in setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")) { "Unsupported faceTestAbi" }
+            require(abi in setOf("armeabi-v7a", "arm64-v8a")) { "Unsupported faceTestAbi" }
             ndk { abiFilters += abi }
         }
     }
@@ -67,6 +67,12 @@ android {
             // Opt in with -PfaceOccJpegEnabled=true for comparison builds.
             buildConfigField("boolean", "FACE_OCC_JPEG_ENABLED",
                 providers.gradleProperty("faceOccJpegEnabled").orNull?.toBooleanStrictOrNull()?.toString() ?: "false")
+            // Test only: a debug build shrunk with the Release rules, so the replay tests can check them.
+            if (providers.gradleProperty("shrinkDebug").orNull == "true") {
+                isDebuggable = false // R8 only optimizes fully, as in Release, when the build is not debuggable
+                isMinifyEnabled = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "proguard-shrink-test.pro")
+            }
         }
         release {
             buildConfigField("boolean", "FACE_OCC_JPEG_ENABLED", "false")
@@ -75,9 +81,9 @@ android {
             // ใช้กุญแจสำหรับทดสอบ เพื่อติดตั้งบนโทรศัพท์เครื่องเดิม
             signingConfig = signingConfigs.getByName("debug")
 
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     // Release ships one APK per CPU type so a phone installs only its own native libraries.
@@ -88,7 +94,7 @@ android {
             isEnable = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } &&
                 providers.gradleProperty("faceTestAbi").orNull == null
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include("armeabi-v7a", "arm64-v8a")
             isUniversalApk = false
         }
     }

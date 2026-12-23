@@ -1,3 +1,23 @@
+## 2026-12-23 · Release: code shrinking on, x86 APKs dropped, Android backup off
+
+- **Change (user approved):** R8 code and resource shrinking for Release ([proguard-rules.pro](../app/proguard-rules.pro)); APKs only for arm64-v8a and armeabi-v7a; `allowBackup="false"`, and the backup rules also exclude all app files. New `-PshrinkDebug=true` builds a debug variant shrunk with the Release rules so the replay tests can check them (off by default). Rollback: `rollback/before-release-shrink-20261223/`.
+- **Size (arm64 Release):** 112.8 to 103.6 MB; compressed dex 10.9 to 2.2 MB.
+- **Found by testing:** the first shrunk build compiled but **could not load the face or the hand detector**. R8 had removed the constructors of the ML Kit registrars and rewritten the flogger class that MediaPipe looks up on the stack. Two keep rules fix it. Any later library update needs the replay again.
+- **Verified on the Tecno, unshrunk vs shrunk, same photos:** 49 face cases (same outcome, message and model scores), 185 saved palms and 133 rejected palms: 0 differences. The real Release APK opens, shows licences and saved photos, and runs both the hand and face cameras without load errors.
+- **Live check (user, 16:36, shrunk Release on the Tecno):** 1 face and 2 palm pairs (right, left) saved; shutter to result 2.1–2.3 s; no crash in the log.
+- **Not checked:** the 32-bit APK on a phone; a 2 GB RAM phone.
+- Phase 1 report for P'Off: [PHASE1_REPORT_2026-12-23_send.md](project/PHASE1_REPORT_2026-12-23_send.md).
+- Evidence: `build/release-shrink-20261223/` (`replay.sh`, `compare.py`, results, logs). 663 unit tests pass, lint 0 errors / 31 warnings, debug and both Release APKs build (armeabi-v7a 86.9 MB).
+
+## 2026-12-23 · Release checklist (no app code changed)
+
+- Report: [RELEASE_CHECKLIST_2026-12-23.md](project/RELEASE_CHECKLIST_2026-12-23.md), checked on the arm64 Release APK of `924ca50`.
+- **Must fix before release:** signed with the debug key; package name is `com.example.facehandscanner`; saved photos are never removed automatically (~1 MB per face + one hand); no privacy policy (needed for Google Play).
+- **Should fix:** x86/x86_64 APKs have no MediaPipe library, so the hand scan cannot work there; code shrinking is off; `allowBackup` is on (photo folders are excluded).
+- **OK:** camera is the only runtime permission and there is no internet permission; test features are guarded by `BuildConfig.DEBUG` (read in code); licences; targetSdk 36; all 5 native libraries are 16 KB aligned.
+- **Size trial in a throwaway copy:** code shrinking takes arm64 from 112.8 to 103.6 MB (estimated download 78 to 69 MB). The shrunk app was **not** run.
+- **Waiting:** the user's approval for the "should fix" items; P'Off's decisions on release channel, package name and key, and photo retention.
+
 ## 2026-12-23 · Palm: a very bright palm is told to avoid direct light, not to add light
 
 - **Change (user approved):** when a palm photo fails on palm detail and the palm median is >=190, the message is now the existing "ฝ่ามือสว่างเกินไป กรุณาหลีกเลี่ยงแสงส่องตรงฝ่ามือ" with matching help. Pass/fail rules unchanged. Edited by Claude because every touched line contains Thai.

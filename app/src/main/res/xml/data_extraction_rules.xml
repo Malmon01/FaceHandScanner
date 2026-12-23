@@ -5,6 +5,7 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="." />
         <exclude domain="file" path="face_captures/" />
         <exclude domain="file" path="face_rejected/" />
         <exclude domain="file" path="face_diagnostics/" />
@@ -17,6 +18,7 @@
         -->
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="." />
         <exclude domain="file" path="face_captures/" />
         <exclude domain="file" path="face_rejected/" />
         <exclude domain="file" path="face_diagnostics/" />
