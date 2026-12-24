@@ -1,8 +1,27 @@
+## 2026-12-24 · Consent before scanning and in-app privacy policy (test builds only)
+
+- **Change (user approved):** `ConsentStore.kt`, `PrivacyScreens.kt`, `PrivacyText.kt`, `ScannerModal.kt`, `MainActivity.kt`. "เปิดสแกน" asks for consent before anything of the camera or models starts. The policy opens from the consent screen and the home screen, where consent can be withdrawn; that also deletes all saved photos. Only the time and policy version are stored.
+- **Off in Release** (`ConsentGate.ENABLED`) until owner, purpose, retention, minors and date are filled in.
+- **Who wrote it:** Codex wrote only `ConsentStore.kt` and stopped; Claude fixed that file and wrote the rest from `docs/project/codex/TASK_2026-12-24_consent.md`.
+- **Verified:** 683 unit tests pass (6 new), lint 0 errors / 32 warnings.
+- **Tecno, debug, made-up photos:** consent shown with the camera off; back and "ไม่ยินยอม" are not consent; agreeing is remembered after a restart; cancel keeps everything; withdrawing deletes all 12 test files and scanning asks again; a photo that cannot be deleted is reported. Dark mode with 1.3x text fits. The first run had no test photos on the phone, so its delete results were discarded and repeated. All 1,327 real files restored identical.
+- **Tecno, Release:** no consent screen or policy link, scanning opens as before, no crash.
+- **Not tested:** the "withdraw failed" and "consent could not be saved" messages on a phone; other phones; legal review. Test builds also keep rejected photos and label data in other folders, which withdrawing does not delete.
+- Rollback: `rollback/before-consent-20261224/`. Evidence: `build/consent-20261224/`, `build/report-20261224/F_*.png`.
+
+## 2026-12-24 · Design: consent before scanning and in-app privacy policy (awaiting approval, no code change)
+
+- **Flow:** "เปิดสแกน" → consent (only when there is no valid consent) → instructions → camera permission → camera. No consent: back to the home screen, camera never opened. Back or tapping outside is not consent; both buttons look the same.
+- **Policy page:** full text inside the app (no internet needed), linked from the consent screen and the home screen. Shows when consent was given, with a withdraw button that also deletes all saved photos (PDPA sections 19 and 37 (3)).
+- **Record:** policy version and time only, on the phone. A new policy version asks again.
+- **Blank until answered:** owner and contact, purpose, retention, minors, date. Proposed: build it for test builds only until these are filled, so Release never shows an incomplete policy.
+- **Open decision:** once per phone fits an owner scanning themselves. If staff scan many people on one phone, consent must be asked for each person.
+
 ## 2026-12-24 · Home screen: selected photo details only in test builds
 
 - **Change (user approved, small edit by Claude):** the file name, pixel size and "ดูภาพที่เลือก" in `MainActivity.kt` now show only in test builds, together with the test tools. On Release the home screen keeps its hint text; photos are opened from the saved photo list.
 - **Verified:** 677 unit tests pass, lint 0 errors / 32 warnings, debug and Release builds.
-- **Not verified on a phone:** the Tecno was disconnected. Check on Release: choose a hand photo, close the list, the home screen shows only the two buttons, the hint and the licence link.
+- **Tecno, Release (checked 15:11, after commit `e53fec6`):** after choosing a hand photo and closing the list, the home screen shows only the two buttons, the hint and the licence link; no crash. `build/hide-photo-info-20261224/cmp.png`. The debug build with this change was not opened on the phone.
 - Rollback: `rollback/before-hide-photo-info-20261224/`.
 
 ## 2026-12-24 · Home screen: photo test tools only in test builds

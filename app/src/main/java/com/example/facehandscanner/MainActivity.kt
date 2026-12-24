@@ -42,10 +42,13 @@ import com.example.facehandscanner.camera.SavedHandImageDialog
 import com.example.facehandscanner.camera.SavedPhotosScreen
 import com.example.facehandscanner.camera.SavedPhotosText
 import com.example.facehandscanner.camera.ScannerModal
+import com.example.facehandscanner.core.ConsentGate
 import com.example.facehandscanner.core.HandDetectionCore
 import com.example.facehandscanner.storage.SavedHandImage
 import com.example.facehandscanner.storage.SavedPalmImage
 import com.example.facehandscanner.ui.OpenSourceLicencesDialog
+import com.example.facehandscanner.ui.PrivacyPolicyDialog
+import com.example.facehandscanner.ui.PrivacyText
 import com.example.facehandscanner.ui.theme.FaceHandScannerTheme
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -111,6 +114,8 @@ class MainActivity : ComponentActivity() {
                 var showImageList by remember {
                     mutableStateOf(false)
                 }
+
+                var showPrivacy by remember { mutableStateOf(false) }
 
                 var showLicences by remember {
                     mutableStateOf(false)
@@ -284,8 +289,23 @@ class MainActivity : ComponentActivity() {
                             Text("สัญญาอนุญาตโอเพนซอร์ส")
                         }
 
+                        if (ConsentGate.ENABLED) TextButton({ showPrivacy = true }) { Text(PrivacyText.POLICY_TITLE) }
+
                         // 2026-11-26 C10: the Camera2 test screen, the CameraX switches and the CameraX fallback were removed.
                     }
+                }
+
+                if (showPrivacy) {
+                    PrivacyPolicyDialog(
+                        onDismiss = { showPrivacy = false },
+                        showConsent = true,
+                        onWithdrawn = {
+                            if (selectedImage?.file?.exists() == false) {
+                                selectedImage = null
+                                imageTestResult = ""
+                            }
+                        }
+                    )
                 }
 
                 if (showLicences) {
