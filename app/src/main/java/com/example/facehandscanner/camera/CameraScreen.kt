@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
@@ -41,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -54,6 +59,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import com.example.facehandscanner.core.HandDetectionCore
 import com.example.facehandscanner.storage.SavedHandImage
+import com.example.facehandscanner.ui.theme.FaceHandScannerTheme
 
 private enum class ScanMode {
     FACE,
@@ -254,7 +260,12 @@ fun CameraScreen(
                 onContinue = { showInstructions = false }, modifier = Modifier.weight(1f))
         }
     } else if (permissionGranted) {
-        ScanViewportLayout(guidance = guidance, modifier = modifier,
+        val screenLight = rememberHandScreenLight(scanMode == ScanMode.HAND, lensFacing == LensFacing.FRONT)
+        HandScreenBrightness(screenLight)
+        val outsideContentColor = LocalContentColor.current
+        FaceHandScannerTheme(darkTheme = if (screenLight) false else isSystemInDarkTheme()) {
+            CompositionLocalProvider(LocalContentColor provides if (screenLight) MaterialTheme.colorScheme.onSurface else outsideContentColor) {
+        ScanViewportLayout(guidance = guidance, modifier = if (screenLight) modifier.background(Color.White) else modifier,
             showGuidanceHeader = false,
             controls = {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp),
@@ -322,7 +333,8 @@ fun CameraScreen(
                                         onGuidance = { guidance = it },
                                         onCaptureBusy = { faceBusy = it },
                                         onImageSaved = onImageSaved,
-                                        guidance = guidance
+                                        guidance = guidance,
+                                        screenLight = screenLight
                                     )
                                 }
                             }
@@ -330,6 +342,8 @@ fun CameraScreen(
                     }
                 }
             })
+            }
+        }
     } else {
         Box(
             modifier = modifier.fillMaxSize(),

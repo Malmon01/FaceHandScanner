@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun HandGuidanceOverlay(
     guidance: String, modifier: Modifier = Modifier, palmAngleText: String = "",
-    reserveAngleSpace: Boolean = false
+    reserveAngleSpace: Boolean = false,
+    screenLight: Boolean = false
 ) {
     val density = LocalDensity.current
     val style = MaterialTheme.typography.titleLarge
@@ -30,15 +31,15 @@ internal fun HandGuidanceOverlay(
         (style.lineHeight.toPx() * 2 +
             if (reserveAngleSpace) numberStyle.lineHeight.toPx() * 2 else 0f).toDp() + 24.dp
     }.coerceAtMost(160.dp)
-    Column(modifier.height(headerHeight).background(Color(0xFF202124))
+    Column(modifier.height(headerHeight).background(if (screenLight) Color.White else Color(0xFF202124))
         .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center) {
         Text(guidance, Modifier.fillMaxWidth().testTag("scan_primary_guidance")
-            .semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White,
+            .semantics { liveRegion = LiveRegionMode.Polite }, color = if (screenLight) HandScreenLight.INK else Color.White,
             style = style, textAlign = TextAlign.Center)
         if (palmAngleText.isNotEmpty()) {
             Text(palmAngleText, Modifier.fillMaxWidth().testTag("hand_palm_angle_number"),
-                color = Color.White, style = numberStyle, textAlign = TextAlign.Center)
+                color = if (screenLight) HandScreenLight.INK else Color.White, style = numberStyle, textAlign = TextAlign.Center)
         }
     }
 }

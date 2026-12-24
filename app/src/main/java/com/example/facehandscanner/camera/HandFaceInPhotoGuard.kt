@@ -2,6 +2,8 @@ package com.example.facehandscanner.camera
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
@@ -9,6 +11,34 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetector
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** 2026-12-24, user approved: the first palm photo paid about 0.35 s for loading this model. */
+internal object HandFaceGuardWarmup {
+    private val started = AtomicBoolean(false)
+
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            val warmupStarted = SystemClock.elapsedRealtime()
+            val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.GRAY)
+            var finished = false
+            try {
+                val task = SharedFaceDetectors.photo.process(InputImage.fromBitmap(bitmap, 0))
+                Tasks.await(task, 5, TimeUnit.SECONDS)
+                finished = true
+                Log.i("HandFaceGuard", "event=warmup ms=${SystemClock.elapsedRealtime() - warmupStarted}")
+            } catch (error: Exception) {
+                Log.w("HandFaceGuard", "event=warmup_failed error=${error.javaClass.simpleName}")
+                started.set(false)
+            } finally {
+                if (finished) bitmap.recycle()
+            }
+        }, "HandFaceGuardWarmup").apply { isDaemon = true }.start()
+    }
+}
 
 /** 2026-12-11: the saved palm file must not show a face (PDPA: collect only what is needed). Photo only, never live. */
 internal class HandFaceInPhotoGuard : AutoCloseable {

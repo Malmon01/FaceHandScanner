@@ -122,7 +122,8 @@ fun HandCameraPreview(
     onGuidance: (String) -> Unit = {},
     onCaptureBusy: (Boolean) -> Unit = {},
     onImageSaved: ((SavedHandImage) -> Unit)? = null,
-    guidance: String = ""
+    guidance: String = "",
+    screenLight: Boolean = false
 ) {
     val context = LocalContext.current
     val showPalmAngle = remember(context) {
@@ -202,7 +203,7 @@ fun HandCameraPreview(
             if (showPalmAngle && (!captureBusy || captureStage == HandCaptureStage.PREPARING) && captureFailureReason == null) {
                 if (palmAngleText.isNotEmpty()) palmAngleText
                 else "ค่ามุมประมาณ: รอวัด • เกณฑ์ทดลอง ${HandPalmAngleRules.MAX_TILT_DEGREES.toInt()}°"
-            } else "", reserveAngleSpace = showPalmAngle)
+            } else "", reserveAngleSpace = showPalmAngle, screenLight = screenLight)
         Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             AndroidView(
                 factory = { surfaceView },
@@ -214,7 +215,8 @@ fun HandCameraPreview(
                 modifier = Modifier.matchParentSize(),
                 thumbOnLeft = guideThumbOnLeft,
                 captureProgress = holdProgress,
-                captureObtained = captureObtained
+                captureObtained = captureObtained,
+                screenLight = screenLight
             )
             if (captureStage in listOf(HandCaptureStage.CAPTURING, HandCaptureStage.VERIFYING,
                     HandCaptureStage.ENCODING, HandCaptureStage.CHECKING_FILES, HandCaptureStage.SAVING) &&
@@ -317,6 +319,7 @@ fun HandCameraPreview(
         val mainHandler = Handler(Looper.getMainLooper())
         val worker = core.worker
         worker.execute { faceInPhotoGuard.prepare() }
+        HandFaceGuardWarmup.start()
         val poseStabilizer = HandPoseStabilizer()
         val holdOverrideMs = if (com.example.facehandscanner.BuildConfig.DEBUG) {
             runCatching { java.io.File(context.filesDir, "hand_hold_ms.txt").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() }

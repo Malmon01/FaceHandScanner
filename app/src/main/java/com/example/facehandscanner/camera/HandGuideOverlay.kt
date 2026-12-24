@@ -220,7 +220,8 @@ fun HandGuideOverlay(
     modifier: Modifier = Modifier,
     thumbOnLeft: Boolean = true,
     captureProgress: Float = 0f,
-    captureObtained: Boolean = false
+    captureObtained: Boolean = false,
+    screenLight: Boolean = false
 ) {
     // A fixed border is a placement guide, not a pass/progress indicator.
     // Capture state is communicated by the single guidance and processing UI.
@@ -274,13 +275,13 @@ fun HandGuideOverlay(
 
         drawPath(
             path = outsideMask,
-            color = Color.Black.copy(alpha = 0.85f)
+            color = if (screenLight) Color.White.copy(alpha = 0.95f) else Color.Black.copy(alpha = 0.85f)
         )
 
         // Fixed outer border uses the same geometry as placement checks.
         // กรอบนอกเป็นขอบเขตสำหรับเก็บมือให้ครบ
         drawRoundRect(
-            color = Color.White,
+            color = if (screenLight) HandScreenLight.INK else Color.White,
             topLeft = guide.topLeft,
             size = guide.size,
             cornerRadius = cornerRadius,

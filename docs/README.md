@@ -55,3 +55,4 @@
 | [RELEASE_CHECKLIST_2026-12-23.md](project/RELEASE_CHECKLIST_2026-12-23.md) | Release checklist, size breakdown, open decisions |
 | [PHASE1_REPORT_2026-12-23_send.md](project/PHASE1_REPORT_2026-12-23_send.md) | Readiness phase 1 report, ready to send to P'Off |
 | [DAILY_REPORT_2026-12-23_send.md](project/DAILY_REPORT_2026-12-23_send.md) | Daily summary 12-23, ready to send |
+| [DAILY_SUMMARY_2026-12-23.md](project/DAILY_SUMMARY_2026-12-23.md) | Clip list for the 12-23 report |

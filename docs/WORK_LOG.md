@@ -1,3 +1,68 @@
+## 2026-12-24 · Palm: load the face-check model when the hand screen opens (live shots pass)
+
+- **Change (user approved, code by Codex, reviewed by Claude):** `HandFaceGuardWarmup` in `HandFaceInPhotoGuard.kt` runs one blank 320 px image through the shared detector on a background thread, once per process, started from `HandCameraPreview.kt`. It does not use the guard's lock. A failure is only logged and is retried at the next opening. No check or limit changed. Spec: `docs/project/codex/TASK_2026-12-24_palm_guard_warmup.md`.
+- **Verified:** 669 unit tests pass, lint 0 errors / 32 warnings (one more `UseKtx` style hint, from the new bitmap). Tecno, 3 fresh starts: warm-up finished 544-816 ms after it started, ran once per process and not again on reopening, no crash.
+- **Live, Tecno, normal room light, 5 fresh starts (`build/palm-first-shot-20261224/live.txt`):** the first saved palm took 2.18, 2.39, 2.37, 2.41 and 2.05 s. In the fifth start the first shot was rejected in 1.23 s for framing and the second was saved, so 4 of the 5 are true first shots. Face check 171-198 ms (690 ms in the slow shot this morning). Warm-up took 690-925 ms and finished 3.1 s or more before the first shutter of each start. No crash.
+- The best comparison is the face check time. Total time also depends on light metering and the hand checks: earlier first shots were already 2.05-3.23 s.
+- **Release:** built and installed on the Tecno, palm screen opens, no crash.
+- **Not verified:** a shot taken before the warm-up finishes, LOW-memory and other devices, a timed shot on the Release build.
+- Rollback: `rollback/before-palm-guard-warmup-20261224/`.
+
+## 2026-12-24 · Study: why the first palm photo after opening the app is slow (no app code change)
+
+- **Saved logs, 29 saved palms since 12-14 on the Tecno (`build/palm-first-shot-20261224/stats.py`):** first shot of a process or log: 2 of 6 over 3 s, median 2.49 s, worst 3.23 s. Later shots: 1 of 23 over 3 s (3.25 s, 12-14), median 2.29 s.
+- **Main cause:** the check for a face in the palm photo (`HandFaceInPhotoGuard`) loads its ML Kit model on first use. Opening the hand screen only creates the client (about 60 ms). In the 3.23 s shot this check took 690 ms, against 200 ms on the next one. The hand checks were also about 400 ms slower on that shot.
+- **Measured, 5 fresh processes each way (`PalmFaceGuardWarmupDeviceTest`, measurement only, `warm.txt`):** first palm check 511-577 ms without a warm-up, 162-187 ms after one blank 320 px image, which itself takes 341-349 ms. Final memory is the same (about 219 MB); about 18 MB of it is used earlier.
+- **Proposed, awaiting approval:** run that blank check once in the background when the hand screen opens, off the main thread and outside the guard's lock. Expected: about 0.35 s off the first shot (3.2 to about 2.9 s). No check or limit changes.
+- **Not tested:** the effect inside the real capture flow, LOW-memory devices. The test ran without the camera, and was written by Claude, not Codex.
+- Release reinstalled on the Tecno, test APK removed.
+
+## 2026-12-24 · Face instructions: head covers are allowed when the face is visible
+
+- **Change (user approved, Thai text by Claude):** step 1 in `ScanInstructions.kt` said to remove hats and head covers. It now says a head cover or hat may stay on if the eyes, nose, mouth, cheeks and jaw are visible. This matches P'Off's 11-12 policy and the checks since 11-13. No check was changed.
+- "กรุณาถอดหมวกก่อนถ่าย" is still in `FaceAccessoryRules.kt`, but the hat score is fixed at 0 and a hat alone never rejects, so users do not see it.
+- **Verified:** 669 unit tests pass, lint 0 errors / 31 warnings, Release build installed on the Tecno, new text read on screen. `build/head-cover-text-20261224/cmp.png`.
+- **Not done:** no new live shot with a hijab or hat; the "มีสิ่งปิดบัง" example picture still shows a hat with dark glasses and a mask.
+- Rollback: `rollback/before-head-cover-text-20261224/`.
+
+## 2026-12-24 · Palm screen light: normal light unchanged, a dark room is still too dark
+
+- **Tested:** 6 front camera shots by the user, Tecno debug build, light on. `build/palm-screen-light-20261224/sheet2.png`, `clip2.mp4`.
+- **Normal room light:** 3 of 3 saved, 4 of 4 fingers clear, palm median 162-166, palm detail 2.07-2.47 (limit 2.00). Not washed out.
+- **Lamp off:** 0 of 3 saved, palm median 61-70 with ISO at its 928 maximum. The hand is found and its lines are visible, but finger edges fail (0 of 4) or the pose is not confirmed. There is no same-spot pair without the light.
+- **Time:** 3.23 s for the first shot after opening the app, then 2.30 and 2.57 s. The first shot is over the 3 s target; its face check took 690 ms, against 200 ms on the second shot. That code was not changed.
+- **Release:** installed on the Tecno; backlight goes to full on the palm screen and back when it is closed, no crash.
+- **Not tested:** a very bright palm with the light on, other phones and people, eye comfort, battery use.
+- **Decision (user, 12-24):** keep the white screen and full brightness.
+
+## 2026-12-24 · Palm screen light, same-spot test: helps, but not enough with a lamp in the photo
+
+- **Tested:** 8 front camera shots by the user, Tecno, lamp behind the hand, 4 with the light on, then 4 with it off. `build/palm-screen-light-20261224/sheet.png`, clip `clip.mp4`; labelled clips in `build/report-20261224/`.
+- **Palm median (0-255):** lamp behind the fingers: on 80, 104; off 84, 89. Lamp above the hand but still in the photo: on 95, 98; off 70, 73. Averages 94 on, 79 off.
+- **Light reaching the palm (estimate: median linearised as sRGB, divided by ISO, 30 ms in all shots):** about 1.6 times more with the lamp behind the fingers, 2 times more with it above. The photo gains less because auto exposure lowers the ISO (546-906 on, 928 off).
+- **Result:** 0 of 8 saved, all with the lamp-behind-hand message (limit: median 110). The highest was 104.
+- **Not tested:** normal light, a dim room, a very bright palm, and a lamp completely outside the photo, all with the light on. Needed before Release and commit.
+- Release APK with the change builds. The debug build stays on the Tecno, with the light on.
+
+## 2026-12-24 · Palm screen lights the hand: white surround and full brightness (live check pending)
+
+- **Change (user approved, P'Off's suggestion):** hand mode with the front camera only. New `HandScreenLight.kt` sets the window to full brightness while the scan screen is open and puts the old value back. Header and the area around the guide are white, text and border dark; the light theme is used there even in dark mode. Geometry, limits, face mode and the rear camera are unchanged. Written by Codex, every line reviewed by Claude.
+- **Verified:** 669 unit tests pass (4 new), lint 0 errors / 31 warnings, debug build. On the Tecno: brightness 0.16 to 1.0 (backlight 662 to 4095 of 4095) on the palm screen; back to 0.16 on the rear camera, on closing the scan and on the home screen. Dark mode readable. `build/palm-screen-light-20261224/states.png`.
+- **Not verified yet:** whether it helps against a lamp behind the hand. Next: 4 shots with it on and 4 with it off (`no_screen_light` in `files/memtest.txt`, debug only) at the same spot.
+- Spec: [TASK_2026-12-24_palm_screen_light.md](project/codex/TASK_2026-12-24_palm_screen_light.md). Rollback: `rollback/before-palm-screen-light-20261224/`.
+
+## 2026-12-24 · Study: use the screen as a light for the palm (P'Off's suggestion, no code change)
+
+- **P'Off (12-23 19:52):** on the palm capture screen, raise the brightness and use a white background, to reduce the backlight problem.
+- **Today's app:** no code sets the screen brightness. The palm screen has a dark header (`HandGuidanceOverlay.kt`, 0xFF202124) and an 85% black mask around the guide (`HandGuideOverlay.kt`), so the area nearest the guide gives almost no light. No earlier test of this was found in the log.
+- **Reference:** Google's [screen flash guide](https://developer.android.com/media/camera/camera2/screen-flash-implementation-guidelines) recommends the same two changes (white overlay, maximum brightness) for the front camera in low light.
+- **Rough estimate, not measured:** a fully white 6.67-inch screen at 450 nits gives about 50 lux at 30 cm. That may help a shaded palm but not beat a lamp in the frame. Must be measured.
+- **Proposed, awaiting approval:** front camera palm screen only: white header and surround, dark text, maximum brightness while the screen is open, restored on leaving. Debug on/off switch for same-spot pairs. No limit changes.
+
+## 2026-12-23 · Report clips redone as before/after pairs
+
+- User feedback: clips must be labelled before/after, without the status bar or sound. Redone in `build/report-20261223/`; list and gaps in [DAILY_SUMMARY_2026-12-23.md](project/DAILY_SUMMARY_2026-12-23.md). Checked: no audio stream, and sampled frames show no face.
+
 ## 2026-12-23 · Bright palm exposure from 170: live check passed
 
 - **Tested:** 8 front camera shots by the user, Tecno debug build, fingers mostly in front of dark wood. `build/palm-bright-detail-20261223/live2_sheet.png`.
