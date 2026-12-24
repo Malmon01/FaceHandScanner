@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -41,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.example.facehandscanner.camera.HandSavedImageTester
 import com.example.facehandscanner.camera.HandSide
 import com.example.facehandscanner.camera.SavedHandImageDialog
+import com.example.facehandscanner.camera.SavedPhotosScreen
+import com.example.facehandscanner.camera.SavedPhotosText
 import com.example.facehandscanner.camera.ScannerModal
 import com.example.facehandscanner.core.HandDetectionCore
 import com.example.facehandscanner.storage.SavedHandImage
@@ -112,18 +112,6 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(false)
                 }
 
-                var loadingImages by remember {
-                    mutableStateOf(false)
-                }
-
-                var savedImages by remember {
-                    mutableStateOf<List<SavedHandImage>>(emptyList())
-                }
-
-                var imageListError by remember {
-                    mutableStateOf("")
-                }
-
                 var showLicences by remember {
                     mutableStateOf(false)
                 }
@@ -146,7 +134,7 @@ class MainActivity : ComponentActivity() {
                         Text("สแกนใบหน้าและฝ่ามือ")
 
                         Button(
-                            enabled = !testingImage && !loadingImages,
+                            enabled = !testingImage,
                             onClick = {
                                 showScanner = true
                             }
@@ -155,46 +143,17 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Button(
-                            enabled = !testingImage && !loadingImages,
+                            enabled = !testingImage,
                             onClick = {
                                 showImageList = true
-                                loadingImages = true
-                                imageListError = ""
-                                savedImages = emptyList()
-
-                                scope.launch {
-                                    try {
-                                        savedImages = withContext(
-                                            Dispatchers.IO
-                                        ) {
-                                            readSavedHandImages(
-                                                appContext
-                                            )
-                                        }
-                                    } catch (
-                                        error: CancellationException
-                                    ) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        imageListError =
-                                            "อ่านรายการภาพไม่สำเร็จ: " +
-                                                    error.message
-
-                                        Log.e(
-                                            "HandImageList",
-                                            "อ่านรายการภาพไม่สำเร็จ",
-                                            error
-                                        )
-                                    } finally {
-                                        loadingImages = false
-                                    }
-                                }
                             }
                         ) {
-                            Text("เลือกภาพที่บันทึกไว้")
+                            Text(SavedPhotosText.TITLE)
                         }
 
-                        selectedImage?.let { image ->
+                        // 2026-12-24 (user approved): TEST BUILDS ONLY show the selected photo and its test tools.
+                        // Users open and delete photos in the saved photo list.
+                        selectedImage?.takeIf { BuildConfig.DEBUG }?.let { image ->
                             Text(
                                 "ภาพที่เลือก: ${image.file.name}"
                             )
@@ -246,8 +205,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Button(
-                                enabled =
-                                    !testingImage && !loadingImages,
+                                enabled = !testingImage,
                                 onClick = {
                                     val repeats =
                                         if (repeatImageTest) 2 else 1
@@ -307,7 +265,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        if (selectedImage == null) {
+                        if (selectedImage == null || !BuildConfig.DEBUG) {
                             Text(
                                 "เปิดสแกนเพื่อถ่ายภาพ " +
                                         "หรือเลือกภาพที่เคยบันทึกไว้"
@@ -363,90 +321,20 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showImageList) {
-                    AlertDialog(
-                        onDismissRequest = {
-                            showImageList = false
+                    SavedPhotosScreen(
+                        loadHands = { withContext(Dispatchers.IO) { readSavedHandImages(appContext) } },
+                        onOpenHand = { image ->
+                            selectedImage = image
+                            imageTestResult = ""
                         },
-                        title = {
-                            Text("เลือกภาพที่บันทึกไว้")
-                        },
-                        text = {
-                            when {
-                                loadingImages -> {
-                                    Text("กำลังอ่านรายการภาพ…")
-                                }
-
-                                imageListError.isNotEmpty() -> {
-                                    Text(imageListError)
-                                }
-
-                                savedImages.isEmpty() -> {
-                                    Text(
-                                        "ยังไม่มีภาพที่อ่านได้ " +
-                                                "กรุณาสแกนและบันทึกภาพก่อน"
-                                    )
-                                }
-
-                                else -> {
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = 420.dp),
-                                        verticalArrangement =
-                                            Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(
-                                            items = savedImages,
-                                            key = {
-                                                it.file.absolutePath
-                                            }
-                                        ) { image ->
-                                            TextButton(
-                                                modifier =
-                                                    Modifier.fillMaxWidth(),
-                                                onClick = {
-                                                    selectedImage = image
-                                                    imageTestResult = ""
-                                                    showImageList = false
-                                                }
-                                            ) {
-                                                Column(
-                                                    modifier =
-                                                        Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text(image.file.name)
-
-                                                    Text(
-                                                        "${image.side.message} • " +
-                                                                "${image.width} × " +
-                                                                "${image.height} พิกเซล"
-                                                    )
-
-                                                    Text(
-                                                        if (
-                                                            image.palmImage != null
-                                                        ) {
-                                                            "มีภาพมือและภาพฝ่ามือ"
-                                                        } else {
-                                                            "มีเฉพาะภาพมือ"
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                        onChanged = {
+                            if (selectedImage?.file?.exists() == false) {
+                                selectedImage = null
+                                showSavedImage = false
+                                imageTestResult = ""
                             }
                         },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    showImageList = false
-                                }
-                            ) {
-                                Text("ปิด")
-                            }
-                        }
+                        onDismiss = { showImageList = false }
                     )
                 }
 

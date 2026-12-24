@@ -36,7 +36,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SavedHandImageDialog(
     savedImage: SavedHandImage,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     val palm = savedImage.palmImage
 
@@ -169,6 +170,18 @@ fun SavedHandImageDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("ปิด")
+            }
+        },
+        dismissButton = onDelete?.let { delete ->
+            {
+                TextButton(
+                    onClick = delete,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(SavedPhotosText.DELETE)
+                }
             }
         }
     )

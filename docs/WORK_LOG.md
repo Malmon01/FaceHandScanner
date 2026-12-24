@@ -1,3 +1,51 @@
+## 2026-12-24 · Home screen: selected photo details only in test builds
+
+- **Change (user approved, small edit by Claude):** the file name, pixel size and "ดูภาพที่เลือก" in `MainActivity.kt` now show only in test builds, together with the test tools. On Release the home screen keeps its hint text; photos are opened from the saved photo list.
+- **Verified:** 677 unit tests pass, lint 0 errors / 32 warnings, debug and Release builds.
+- **Not verified on a phone:** the Tecno was disconnected. Check on Release: choose a hand photo, close the list, the home screen shows only the two buttons, the hint and the licence link.
+- Rollback: `rollback/before-hide-photo-info-20261224/`.
+
+## 2026-12-24 · Home screen: photo test tools only in test builds
+
+- **Change (user approved, small edit by Claude):** the two checkboxes and "ทดสอบภาพที่เลือก" in `MainActivity.kt` now show only when `BuildConfig.DEBUG` is true.
+- **Verified:** 677 unit tests pass, lint 0 errors / 32 warnings. On the Tecno with a hand photo selected, Release no longer shows them and debug still does; no crash. No photo deleted. `build/hide-test-tools-20261224/cmp.png`.
+- **Still shown on Release:** the long file name and pixel size of the selected photo, and "ดูภาพที่เลือก", which the saved photo list now also covers.
+- Rollback: `rollback/before-hide-test-tools-20261224/`. Before/after picture: `build/report-20261224/E_*.png`.
+
+## 2026-12-24 · Saved photo list with delete (Tecno tests pass)
+
+- **Change (user approved the design):** the home button "รูปที่บันทึกไว้" opens a list of face and hand photos with preview and date. Delete one, a hand set, or all; every delete asks first. New `SavedPhotoStore.kt`, `SavedPhotosScreen.kt`, `SavedPhotosText.kt`; `MainActivity.kt` and `SavedHandImageDialog.kt` changed. No capture, check or limit changed. Spec: `docs/project/codex/TASK_2026-12-24_saved_photos_delete.md`. Codex stopped without writing any code, so Claude wrote it.
+- **Verified:** 677 unit tests pass (8 new), lint 0 errors / 32 warnings, debug and Release build.
+- **Tecno, debug, made-up photos (`build/saved-photos-delete-20261224/run.py`):** cancel keeps the files; one face; one hand set (hand, palm and quality file); delete all including unreadable and pending files; a forced failure shows the error message; light and dark mode readable. The 1,327 real files were moved aside and restored identical (md5).
+- **Tecno, Release, 442 real faces and 295 hand sets, nothing deleted:** scrolling 1 of 475 frames slow; memory 61 MB on the home screen, 106 MB open, 144 MB at the end of the list; no crash. Reading the hand list took about 0.2 s (debug).
+- **Known limits:** in a forced failure that blocks removing the folder itself, the photo is already gone although the message says the delete failed. Hands are listed below all faces, so a long list needs scrolling.
+- **Not tested:** a real delete on Release, LOW-memory devices, other phones.
+- Rollback: `rollback/before-saved-photos-delete-20261224/`. Before/after picture: `build/report-20261224/D_*.png`.
+
+## 2026-12-24 · Design: delete saved photos in the app (awaiting approval, no code change)
+
+- **Now:** the home screen lists hand photos only, by file name, with no delete. Face photos cannot be opened again after the result dialog closes.
+- **Proposed:** a "รูปที่บันทึกไว้" list with face and hand photos (small preview, date), delete per item from the list or the viewer, and "ลบรูปทั้งหมด". Every delete asks first. A hand set removes the hand photo, palm photo and quality file together (`SavedHandImage.deleteFiles`); a face removes its folder. Delete all also clears files the list cannot read.
+- **Also seen:** the test tools (two checkboxes and "ทดสอบภาพที่เลือก") have no debug-only condition, so Release users see them after choosing a photo. Not part of this design.
+
+## 2026-12-24 · Privacy policy draft (no app code change)
+
+- **Draft:** `docs/project/PRIVACY_POLICY_DRAFT_2026-12-24.md`: user-facing policy, consent text, open questions for P'Off, and a check of each claim against the code. Owner, contact, purpose, retention and use by minors are left blank.
+- **Found:** the app has no consent screen, no policy link, no general delete button, no way to view old face photos and no automatic removal.
+- **Sources:** the PDPC unofficial English translation of the PDPA, Google Play User Data and Data safety pages, ML Kit and MediaPipe terms.
+- **Not verified:** the Thai Gazette text, a legal review, and the files kept by the Release build on the phone (checked in code only).
+
+## 2026-12-24 · Study: is the first face photo after opening the app slow too? (no app code change)
+
+- **Answer: not on Release; no fix proposed.** The face photo models are already loaded when a live face is first seen (since 11-27).
+- **Saved Tecno logs, 11-30 to 12-23, saved photos only, shutter to result shown (`build/face-first-shot-20261224/stats.py`, `stats.txt`):**
+  - Release: first photo median 2.21 s, worst 2.65 s, 0 of 7 over 3 s. Later photos median 1.59 s, worst 2.47 s, 0 of 19 over 3 s.
+  - Debug: first photo median 3.46 s, worst 4.46 s, 5 of 7 over 3 s. Later photos median 2.49 s, 12 of 61 over 3 s.
+  - Release or debug was decided by whether the debug-only `FacePoseCapture` lines are in the log.
+- The first Release photo is still about 0.6 s slower than later ones. It is within the target, so nothing is changed.
+- **About the palm change made earlier today:** its 3.23 s and the 2.05-2.41 s after the change were both measured on debug. On Release there is one earlier first palm shot, 12-14 15:42:32: 3.05 s with a 472 ms face check, then 2.59 s with 234 ms. So the delay was also seen on Release; the time after the change is not yet measured on Release.
+- **Not tested:** phones slower than the Tecno on Release, and a face photo taken before loading finishes on Release.
+
 ## 2026-12-24 · Palm: load the face-check model when the hand screen opens (live shots pass)
 
 - **Change (user approved, code by Codex, reviewed by Claude):** `HandFaceGuardWarmup` in `HandFaceInPhotoGuard.kt` runs one blank 320 px image through the shared detector on a background thread, once per process, started from `HandCameraPreview.kt`. It does not use the guard's lock. A failure is only logged and is retried at the next opening. No check or limit changed. Spec: `docs/project/codex/TASK_2026-12-24_palm_guard_warmup.md`.

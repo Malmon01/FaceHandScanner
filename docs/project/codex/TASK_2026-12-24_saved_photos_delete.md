@@ -1,0 +1,26 @@
+# TASK 2026-12-24: saved photo list with delete
+
+User approved the design. Do every item. Do not build. Claude writes the work log entry AGENTS.md asks for at the end of this same round, so that rule is met without you editing docs.
+Thai text: never type or change any. All new wording is in `camera/SavedPhotosText.kt` (written by Claude, do not edit). Keep existing Thai lines byte for byte unless an item removes them.
+App folder: `app/src/main/java/com/example/facehandscanner/`. Capture, checks, limits and file formats must not change.
+
+1. New `app/src/main/java/storage/SavedPhotoStore.kt`, `package storage`, `internal class SavedPhotoStore(filesDir: File)`, plain java.io only so JVM tests can run it:
+   - `data class SavedFacePhoto(val directory: File, val file: File, val savedAtMs: Long)`.
+   - `fun faces(): List<SavedFacePhoto>`: direct children of `face_captures` that are directories named `face_*` and hold a non-empty `face.png`; newest first by the file's lastModified. Missing root gives an empty list; `listFiles()` null on an existing root throws IOException.
+   - `fun deleteFace(photo: SavedFacePhoto): Boolean`: refuse (return false, delete nothing) unless the directory's canonical parent is the canonical `face_captures` and its name starts with `face_`. Then deleteRecursively; return true only when it no longer exists.
+   - `fun hasAnyFile(): Boolean`: any regular file anywhere under `face_captures` or `hand_captures`.
+   - `fun deleteAll(): Boolean`: delete every child of `face_captures` and `hand_captures` (unreadable, pending and staging files too), continue after a failure, keep the two root folders, touch nothing else in filesDir. True only when both are empty afterwards.
+   - Never follow a symbolic link out of those folders: delete the link itself, not its target.
+2. New `camera/SavedPhotosScreen.kt`: `@Composable internal fun SavedPhotosScreen(loadHands: suspend () -> List<SavedHandImage>, onOpenHand: (SavedHandImage) -> Unit, onChanged: () -> Unit, onDismiss: () -> Unit)`.
+   - Full-size `Dialog` (`usePlatformDefaultWidth = false`) with a Surface that respects safe drawing insets; header row TITLE and a CLOSE text button.
+   - Loads faces and hands on `Dispatchers.IO`. LazyColumn with stable keys: `faceHeader(n)`, faces, `handHeader(n)`, hands (hide a header with 0 items). Newest first in both groups.
+   - Row: 56 dp preview, name (FACE, or `side.message` for a hand), date below, and a delete `TextButton` (DELETE, error color, min 48 dp) with content description `deleteItem(name, date)`. No new icon dependency. Tapping the row opens the photo.
+   - Previews: decoded on IO with `inSampleSize` so the long side is about 160 px and never the full image, `RGB_565`; failure shows an empty box. A hand row uses the palm file when there is one. Do not recycle bitmaps that Compose may still draw.
+   - Date: `internal fun savedPhotoDate(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String`, pattern `d MMM uuuu HH:mm`, Thai locale, ISO (Gregorian) year.
+   - Tap a face: AlertDialog with the photo (long side at most 1024 px, decoded on IO, PREVIEW_FAILED on failure), date, DELETE and CLOSE. Tap a hand: call `onOpenHand(image)` and show `SavedHandImageDialog` over the list with `onDelete`.
+   - DELETE_ALL outlined button in error color fixed at the bottom, shown when `hasAnyFile()` is true, also when nothing is listed.
+   - Every delete opens a confirm AlertDialog with the matching texts; CANCEL and dismissing do nothing. Confirming closes the confirm dialog and the viewer.
+   - Delete on `Dispatchers.IO` inside `withContext(NonCancellable)`. While deleting: show DELETING, disable all delete buttons, ignore dismiss. Hand: `deleteFiles()`. After every delete, success or not, reload from disk and call `onChanged()`. On failure show DELETE_FAILED in error color until the next action. Exceptions count as failure; rethrow CancellationException. Log only counts and success with tag `SavedPhotos`, never file names.
+3. `camera/SavedHandImageDialog.kt`: optional last parameter `onDelete: (() -> Unit)? = null`. When set, show a DELETE text button in error color as `dismissButton`. When null, exactly as before.
+4. `MainActivity.kt`: replace the old image list AlertDialog with `SavedPhotosScreen`; the button shows `SavedPhotosText.TITLE` and only sets `showImageList = true`. Remove state that is now unused (`loadingImages`, `savedImages`, `imageListError`) and unused imports. `loadHands` calls the existing `readSavedHandImages(appContext)` on IO. `onOpenHand` sets `selectedImage` and clears `imageTestResult` as the old list did, without closing the list. `onChanged` sets `selectedImage = null` and `showSavedImage = false` when its file no longer exists. Leave the test tools below it as they are.
+5. New JVM test `app/src/test/java/storage/SavedPhotoStoreTest.kt` with a temp folder: order and filtering of faces; deleteFace removes only that folder; deleteFace refuses a folder outside `face_captures` and one without the prefix; deleteAll clears both roots including `.staging`, `.pending`, `palms` and `.quality.json` and keeps other files in filesDir; deleteAll on missing roots is true; hasAnyFile. New `app/src/test/java/com/example/facehandscanner/camera/SavedPhotosTextTest.kt`: `savedPhotoDate` for 2026-12-24 11:40 Asia/Bangkok contains `2026` and `11:40`.

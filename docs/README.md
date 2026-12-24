@@ -53,6 +53,7 @@
 | [ผลคลิปสาธิต 6 พ.ย.](project/DEMO_REVIEW_2026-11-06_2215.md) | สิ่งที่คลิปยืนยันได้ทั้งหน้าและมือ รวมกรณีที่ต้องถ่ายซ้ำ |
 | [ตรวจพื้นที่เก็บข้อมูล](project/STORAGE_AUDIT_2026-11-03.md) | พื้นที่ที่แอปและหลักฐานทดสอบใช้ |
 | [RELEASE_CHECKLIST_2026-12-23.md](project/RELEASE_CHECKLIST_2026-12-23.md) | Release checklist, size breakdown, open decisions |
+| [PRIVACY_POLICY_DRAFT_2026-12-24.md](project/PRIVACY_POLICY_DRAFT_2026-12-24.md) | Privacy policy and consent text draft, open questions, gaps in the app |
 | [PHASE1_REPORT_2026-12-23_send.md](project/PHASE1_REPORT_2026-12-23_send.md) | Readiness phase 1 report, ready to send to P'Off |
 | [DAILY_REPORT_2026-12-23_send.md](project/DAILY_REPORT_2026-12-23_send.md) | Daily summary 12-23, ready to send |
 | [DAILY_SUMMARY_2026-12-23.md](project/DAILY_SUMMARY_2026-12-23.md) | Clip list for the 12-23 report |
