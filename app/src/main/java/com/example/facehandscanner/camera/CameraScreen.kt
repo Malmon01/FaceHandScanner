@@ -390,7 +390,7 @@ fun CameraScreen(
 
 /** Selection has its own readable style; it is not represented by a disabled button. */
 @Composable
-private fun ScanModeButton(
+internal fun ScanModeButton(
     label: String,
     isSelected: Boolean,
     enabled: Boolean,

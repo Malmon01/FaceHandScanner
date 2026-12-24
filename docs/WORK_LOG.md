@@ -1,3 +1,12 @@
+## 2026-12-24 · Saved photo list: separate face and hand tabs
+
+- **Change (user approved, small edit by Claude):** `SavedPhotosScreen.kt` shows "ใบหน้า" and "มือ" tabs, each with its own scroll position, using the scanner's `ScanModeButton` (now internal). It opens on faces, or on hands when there are no faces. "ลบรูปทั้งหมด" still covers both and names both counts.
+- **Verified:** 683 unit tests pass (no new one for the tabs), lint 0 errors / 32 warnings, debug and Release builds.
+- **Tecno, debug, made-up photos (`build/photo-tabs-20261224/run.py`):** 9 of 9 checks pass: both tabs, scroll position kept, delete and view stay on the hand tab, empty tab text, delete all. The 1,327 real files were restored identical.
+- **Tecno, Release, real photos, nothing deleted:** the hand tab opens with one tap instead of scrolling past 442 faces; no crash.
+- **Not tested:** large text and dark mode with the tabs, a real delete on Release, other phones.
+- Rollback: `rollback/before-photo-tabs-20261224/`. Before/after picture: `build/report-20261224/G_*.png`.
+
 ## 2026-12-24 · Consent before scanning and in-app privacy policy (test builds only)
 
 - **Change (user approved):** `ConsentStore.kt`, `PrivacyScreens.kt`, `PrivacyText.kt`, `ScannerModal.kt`, `MainActivity.kt`. "เปิดสแกน" asks for consent before anything of the camera or models starts. The policy opens from the consent screen and the home screen, where consent can be withdrawn; that also deletes all saved photos. Only the time and policy version are stored.

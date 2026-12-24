@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +86,10 @@ internal fun SavedPhotosScreen(
     val store = remember(context) { SavedPhotoStore(context.applicationContext.filesDir) }
     val scope = rememberCoroutineScope()
     var photos by remember { mutableStateOf<SavedPhotos?>(null) }
+    // Faces and hands have their own tab and scroll position. The first load opens on hands only when there are no faces.
+    var showHands by remember { mutableStateOf<Boolean?>(null) }
+    val faceScroll = rememberLazyListState()
+    val handScroll = rememberLazyListState()
     var message by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingDelete?>(null) }
@@ -93,7 +98,9 @@ internal fun SavedPhotosScreen(
 
     suspend fun reload() {
         try {
-            photos = withContext(Dispatchers.IO) { SavedPhotos(store.faces(), loadHands(), store.hasAnyFile()) }
+            val loaded = withContext(Dispatchers.IO) { SavedPhotos(store.faces(), loadHands(), store.hasAnyFile()) }
+            if (showHands == null) showHands = loaded.faces.isEmpty() && loaded.hands.isNotEmpty()
+            photos = loaded
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -160,15 +167,26 @@ internal fun SavedPhotosScreen(
                 message?.let { Text(it, Modifier.padding(bottom = 8.dp), color = danger) }
                 if (deleting) Text(SavedPhotosText.DELETING, Modifier.padding(bottom = 8.dp))
                 val list = photos
+                val hands = showHands == true
+                if (list != null && (list.faces.isNotEmpty() || list.hands.isNotEmpty())) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                        ScanModeButton(SavedPhotosText.FACE, !hands, !deleting, Modifier.weight(1f)) { showHands = false }
+                        ScanModeButton(SavedPhotosText.HAND, hands, !deleting, Modifier.weight(1f)) { showHands = true }
+                    }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (list == null) Text(SavedPhotosText.LOADING)
                     else if (list.faces.isEmpty() && list.hands.isEmpty()) { if (message == null) Text(SavedPhotosText.EMPTY) }
-                    else LazyColumn(Modifier.fillMaxSize()) {
-                        if (list.faces.isNotEmpty()) item(key = "faces") { GroupHeader(SavedPhotosText.faceHeader(list.faces.size)) }
+                    else if (hands && list.hands.isEmpty()) GroupHeader(SavedPhotosText.NO_HANDS)
+                    else if (!hands && list.faces.isEmpty()) GroupHeader(SavedPhotosText.NO_FACES)
+                    else if (!hands) LazyColumn(Modifier.fillMaxSize(), faceScroll) {
+                        item(key = "faces") { GroupHeader(SavedPhotosText.faceHeader(list.faces.size)) }
                         items(list.faces, key = { it.directory.path }) { photo ->
                             PhotoRow(photo.file, SavedPhotosText.FACE, photo.savedAtMs, !deleting, { openFace = photo }, { askFace(photo) })
                         }
-                        if (list.hands.isNotEmpty()) item(key = "hands") { GroupHeader(SavedPhotosText.handHeader(list.hands.size)) }
+                    }
+                    else LazyColumn(Modifier.fillMaxSize(), handScroll) {
+                        item(key = "hands") { GroupHeader(SavedPhotosText.handHeader(list.hands.size)) }
                         items(list.hands, key = { it.file.path }) { image ->
                             PhotoRow(image.palmImage?.file ?: image.file, image.side.message, image.file.lastModified(), !deleting,
                                 { onOpenHand(image); openHand = image }, { askHand(image) })
